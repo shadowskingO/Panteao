@@ -1,4 +1,9 @@
 {
-  "buildCommand": "node build-assets.js",
-  "outputDirectory": "."
+ "functions": {
+  "api/room.js": {
+   "maxDuration": 15,
+   "includeFiles": "{game1.js,game2.js,game3.js,lib/server-part.js}"
+  }
+ },
+ "outputDirectory": "."
 }

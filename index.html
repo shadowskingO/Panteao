@@ -806,6 +806,23 @@ button.card{cursor:pointer}
 .rules li{margin-bottom:8px}
 .intent{font-size:.78rem; font-weight:800; color:#ffb3ab; text-align:center; margin-top:5px; min-height:1em}
 .foot-note{text-align:center; color:var(--muted); margin-top:26px; font-size:.92rem; line-height:1.5}
+
+/* online com amigos */
+.online-card{grid-column:1/-1}
+.online-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px}
+.online-actions .btn{flex:1; min-width:150px}
+.online-join{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+.online-join input{flex:1; min-width:140px; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
+  background:var(--panel2); color:var(--ink); font-size:1.05rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase}
+.online-code{font-size:3rem; font-weight:900; letter-spacing:.18em; text-align:center; color:var(--gold); margin:10px 0}
+.online-msg{line-height:1.55; color:var(--muted); text-align:center; margin:12px 0}
+.online-msg.error{color:#ffb3ab}
+.online-invite{width:100%; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
+  background:var(--panel2); color:var(--ink); font-size:.95rem}
+#online-bar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; max-width:980px;
+  margin:0 auto 10px; padding:8px 12px; border:1px solid var(--line); border-radius:12px;
+  background:var(--panel); color:var(--ink); font-weight:700}
+#online-bar span{flex:1}
 </style>
 </head>
 <body>
@@ -843,8 +860,23 @@ button.card{cursor:pointer}
           <button class="btn" data-action="open-campaign">Explorar a masmorra</button>
         </div>
       </article>
+      <article class="mode-card online-card">
+        <div class="body">
+          <span class="mode-tag">Online · 1 vs 1 com amigo</span>
+          <h2>Duelo Online</h2>
+          <p>Cria uma sala e manda o código — é o nome de um deus, tipo <b>ZEUS</b> ou <b>HADES</b> — ou o link de convite pro seu amigo. Cada um joga no seu celular, sem cadastro. Se a tela bloquear, a partida continua de onde parou.</p>
+          <div class="online-actions">
+            <button class="btn" data-action="online-create">Criar sala</button>
+            <button class="btn secondary" id="online-reconnect-btn" data-action="online-reconnect" hidden>Voltar para a sala</button>
+          </div>
+          <div class="online-join">
+            <input id="online-join-code" type="text" placeholder="Código da sala (ex.: ZEUS)" autocomplete="off" autocapitalize="characters" aria-label="Código da sala">
+            <button class="btn secondary" data-action="online-join">Entrar na sala</button>
+          </div>
+          <p class="online-msg" id="online-menu-msg"></p>
+        </div>
+      </article>
     </div>
-
     <div class="menu-actions">
       <button class="btn secondary" data-action="open-collection" data-from="menu">Galeria de cartas</button>
       <button class="btn secondary" data-action="open-help">Como jogar</button>
@@ -879,6 +911,22 @@ button.card{cursor:pointer}
       </div>
     </div>
     <p class="foot-note">Protótipo jogável para testar as regras. Depois de jogar, vale ajustar custos, força das cartas e o tamanho do campo.</p>
+  </section>
+
+
+  <!-- ============ SALA ONLINE ============ -->
+  <section id="screen-online" class="screen">
+    <div class="panel" style="max-width:640px; margin:24px auto">
+      <h2 style="text-align:center">Sala do duelo online</h2>
+      <p style="text-align:center; color:var(--muted)">O código da sala é o nome do deus:</p>
+      <div class="online-code" id="online-code">—</div>
+      <input class="online-invite" id="online-invite" type="text" readonly aria-label="Link de convite">
+      <div class="online-actions">
+        <button class="btn" data-action="online-copy">Compartilhar convite</button>
+        <button class="btn secondary" data-action="online-cancel">Voltar ao menu</button>
+      </div>
+      <p class="online-msg" id="online-msg"></p>
+    </div>
   </section>
 
   <!-- ============ CAMPANHA: GRUPO + MAPA ============ -->
@@ -925,6 +973,7 @@ button.card{cursor:pointer}
       <button class="btn secondary sound-toggle" data-action="toggle-sound" aria-pressed="true" aria-label="Desligar o som do jogo">Som ligado</button>
       <button class="btn secondary" data-action="quit-board">Sair da partida</button>
     </div>
+    <div id="online-bar" hidden></div>
     <div class="board-grid">
       <div class="board-wrap" id="board-wrap">
         <!-- Cenário atrás do tabuleiro: silhuetas e partículas translúcidas,
@@ -1025,6 +1074,6 @@ button.card{cursor:pointer}
   </div>
 </div>
 
-<script src="game1.js"></script><script src="game2.js"></script><script src="game3.js"></script>
+<script src="game1.js"></script><script src="game2.js"></script><script src="game3.js"></script><script src="online.js"></script>
 </body>
 </html>

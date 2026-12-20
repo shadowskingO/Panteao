@@ -1,5 +1,13 @@
 {
-  "name": "panteao-jogo",
-  "private": true,
-  "scripts": { "build": "node build-assets.js" }
+ "dependencies": {
+  "@vercel/blob": "^2.0.0"
+ },
+ "description": "Panteão — jogo de cartas de mitologia grega (duelo contra a máquina, campanha e online 1vs1 com amigos)",
+ "name": "panteao-jogo",
+ "private": true,
+ "scripts": {
+  "build": "node tools/build-engine.js && (test -f build-assets.js && node build-assets.js || true)",
+  "build-engine": "node tools/build-engine.js"
+ },
+ "version": "1.0.0"
 }
