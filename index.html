@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:image/webp;base64,UklGRjADAABXRUJQVlA4ICQDAAAwEQCdASpAAEAAPm0wkEWkIyGYDAWAQAbEsgBhPAdfGMPFQgy24nPLacVvRFd9RDX9733rGHERpm5onj3+qfYH/LvsOMP5lNFTsutl+YYUr/ksGKPn7zVt5XGUSOdoRN04lVhfygf63sVETK2yi0HUNZ8Sv+bpgtE8pC4l24pEbwPXgVHj+qeleHj+GsLGBIx4AAD+//D5bsfjootqrYgEJNQ1WS7/n0osfvgM2qpN3TzF4/iSbSkx9lPaF+bAZC/o7SPvhcaPN583EbuG3Ob/FRB27H+KvZgRb6/GriyU2t5ObMe2PvzxSyS/j7Hk83zuD4iGZS2QFiY1JQQ3VDapKZ3eYe0+Yq7uyGJ9pIXUoWUNi5hDARF5snoCAWJdlOEI8YVc2Yyo14e9ZDAtAyL5VSHQQqWzODo9DQnizW89XGFmuqfbYg0HJGkT9WmCaVovfxN7Y3YSmPn5xIxvzkI193Dk0fPIPKgd23wtEGO9jOi3z+PzPgyDnNzQJHdMpP5ufA/6bROF1y/2vaIHpmFUg4xZzhEotr+V4ji7LfLXBQUlLj7jZ3M+ASSgneIQXHNBoZKNUJKduyNCXq7+ujDZR9hNr9Y9dTeZHJd+W3djSERbnkOKVT+ySzvLQlwofYJ5yOf2mR4zo2zL5zKECpQMGwkfqwxPVJ21D5iAsWKyuUkpBHQLQvyhs22qj70TgIvph+0pfjSn2vP8SeeG3UJb/l17Cp4I6H3/BOnOMuErNIU02dza+CdIGiypnJCcoliB3yNG5X5+z2SUe7gsv2fIdcv4iULCBjELSOw1E5Ks5EsXzE7faA0IqcQWkoGkPA45CTUQHYUukoGxnHuyZ1223cO2LQtXFwysRWkUKFYixj/KOj6DneXtQmaYL8xWA6lOK4YPgQ05YoXd+xf0+f57xY+BdlR0Ltb0ewuOVEQ5kFE0q+ipE/weT9fN9I7lD2M3ppvJzaQrStquoDAPv1zlItrEYUHXSKlj72aG9LRk6uZibqxFMqiBZ0NIfqtQUYRh1HAqw4KRjzz9AfnKWrN6YHp2D5PhMqZyB/OJ8vsIk9E+AAA=" />
+<title>Panteão — Jogo de cartas de mitologia grega</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#dde5ef; --bg2:#cdd9e8; --panel:#f6f8fc; --panel2:#e9eff7;
+  --ink:#16233a; --muted:#52637c; --line:#b9c6d8;
+  --gold:#b8860b; --gold2:#d4a017; --navy:#14264a; --crimson:#9e2b25;
+  --good:#1e7d46; --bad:#b3261e; --shadow:0 10px 30px rgba(20,38,74,.18);
+  --board:#1a2c50; --board2:#12203e; --board-ink:#eef2f8; --board-muted:#a9bad4;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0a1120; --bg2:#0e1830; --panel:#141f36; --panel2:#1a2947;
+    --ink:#eef2f8; --muted:#a9bad4; --line:#2c3f63;
+    --gold:#d4a017; --gold2:#f0c040; --shadow:0 10px 30px rgba(0,0,0,.45);
+    --board:#101d38; --board2:#0b1529;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; font-family:"Alegreya Sans",system-ui,sans-serif; color:var(--ink);
+  background:
+    radial-gradient(1100px 500px at 50% -120px, var(--bg2), transparent),
+    var(--bg);
+  padding-bottom:max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  min-height:100vh;
+}
+button{font:inherit; cursor:pointer; min-height:2.4rem}
+button:focus-visible, [tabindex]:focus-visible{outline:3px solid var(--gold2); outline-offset:2px}
+h1,h2,h3,.cinzel{font-family:"Cinzel",serif}
+.wrap{max-width:1180px; margin:0 auto; padding:0 14px 48px}
+.screen{display:none}
+.screen.active{display:block; animation:fadein .35s ease}
+@keyframes fadein{from{opacity:0; transform:translateY(6px)}to{opacity:1; transform:none}}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
+  html{scroll-behavior:auto}
+}
+/* ---------- Greek key strip ---------- */
+.keyline{height:12px; opacity:.85;
+  background:
+    repeating-linear-gradient(90deg, var(--gold) 0 3px, transparent 3px 9px, var(--gold) 9px 12px, transparent 12px 18px) top/100% 3px no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 6px, var(--gold) 6px 9px, transparent 9px 18px) bottom/100% 3px no-repeat;
+}
+/* ---------- Hero / menu ---------- */
+.hero{position:relative; border-radius:0 0 22px 22px; overflow:hidden; box-shadow:var(--shadow); margin:0 -14px}
+.hero img{display:block; width:100%; height:min(56vh,520px); object-fit:cover; object-position:center 32%}
+.hero-shade{position:absolute; inset:0; background:linear-gradient(180deg, rgba(8,14,28,.18) 30%, rgba(8,14,28,.82) 88%)}
+.hero-text{position:absolute; left:0; right:0; bottom:0; padding:22px 22px 20px; color:#f4ecd8; text-align:center}
+.hero-text .over{letter-spacing:.34em; font-size:.78rem; font-weight:700; color:#f0c040; text-transform:uppercase}
+.hero-text h1{margin:4px 0 2px; font-size:clamp(2.6rem,8vw,4.6rem); font-weight:900; letter-spacing:.14em; line-height:1; text-shadow:0 3px 18px rgba(0,0,0,.6)}
+.hero-text p{margin:6px auto 0; max-width:640px; font-size:clamp(1rem,2.6vw,1.2rem); color:#e8eef8}
+.mode-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:22px}
+@media (max-width:720px){.mode-grid{grid-template-columns:1fr}}
+.mode-card{background:var(--panel); border:1px solid var(--line); border-radius:18px; overflow:hidden; box-shadow:var(--shadow); display:flex; flex-direction:column}
+.mode-card img{width:100%; height:190px; object-fit:cover; display:block}
+.mode-card .body{padding:16px 18px 18px; display:flex; flex-direction:column; gap:8px; flex:1}
+.mode-card h2{margin:0; font-size:1.45rem; letter-spacing:.04em}
+.mode-card p{margin:0; color:var(--muted); line-height:1.45; flex:1}
+.mode-tag{align-self:flex-start; font-size:.78rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); border:1px solid var(--gold); border-radius:999px; padding:2px 10px}
+.btn{
+  border:1px solid var(--gold); background:linear-gradient(180deg,var(--gold2),var(--gold));
+  color:#221a04; font-weight:800; border-radius:12px; padding:10px 18px; font-size:1.02rem;
+  box-shadow:0 4px 14px rgba(184,134,11,.35); transition:transform .12s ease, filter .12s ease;
+}
+.btn:hover{filter:brightness(1.07)} .btn:active{transform:translateY(1px)}
+.btn.secondary{background:var(--panel2); color:var(--ink); border-color:var(--line); box-shadow:none}
+.btn.danger{background:linear-gradient(180deg,#c0392b,#96281b); color:#fff; border-color:#7b241c}
+.btn:disabled{opacity:.45; cursor:not-allowed; filter:grayscale(.4)}
+.menu-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:16px}
+.menu-actions .btn{flex:1; min-width:160px}
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); padding:18px; margin-top:18px}
+.panel h2{margin:0 0 6px; font-size:1.3rem; letter-spacing:.03em}
+.panel p{color:var(--muted); line-height:1.5}
+.hierarchy{display:flex; flex-wrap:wrap; gap:8px; align-items:stretch; margin-top:12px}
+.hier{flex:1; min-width:128px; border-radius:12px; padding:10px 12px; color:#f4ecd8; border:1px solid rgba(212,160,23,.55)}
+.hier b{font-family:"Cinzel",serif; display:block; font-size:1.02rem; letter-spacing:.05em}
+.hier span{font-size:.86rem; opacity:.88; line-height:1.35; display:block}
+.hier .arr{float:right; font-size:1.2rem; color:#f0c040}
+.h-tita{background:linear-gradient(150deg,#241a08,#4a3408)}
+.h-deus{background:linear-gradient(150deg,#2c1e5c,#5b3a8e)}
+.h-semi{background:linear-gradient(150deg,#5c3317,#96613a)}
+.h-heroi{background:linear-gradient(150deg,#0f4c4c,#1a7a6b)}
+.h-monstro{background:linear-gradient(150deg,#1e4620,#3d7a35)}
+.combo{display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:12px}
+.combo .plus{font-family:"Cinzel",serif; font-size:1.8rem; color:var(--gold); font-weight:900}
+.combo .result{font-weight:800; font-size:1.05rem; max-width:340px; line-height:1.45}
+.combo .result .buff{color:var(--good)}
+.chips{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+.chip{border:1px dashed var(--line); color:var(--muted); border-radius:999px; padding:5px 12px; font-size:.9rem; font-weight:600}
+/* ---------- Cards: padrão aprovado na carta modelo do Poseidon ----------
+   Carta alta, moldura em dourado celestial brilhante, nome e tipo com
+   ícones no topo, estrela de 4 pontas com o custo de Fé, arte quadrada
+   grande em tinta/aquarela sobre pergaminho, habilidade abaixo da arte
+   e ATQ/DEF/vida com os ícones originais na base. */
+.card{
+  position:relative; border-radius:16px; padding:10px 11px 11px; color:#f6f1de; text-align:left;
+  border:3px solid #ffd83d;
+  box-shadow:0 8px 20px rgba(0,0,0,.45), inset 0 0 0 2px rgba(122,84,0,.55), 0 0 14px rgba(255,216,61,.28);
+  display:flex; flex-direction:column; gap:6px; width:100%; height:100%;
+  transition:transform .15s ease, box-shadow .15s ease;
+  background:linear-gradient(170deg,#2a2154,#1a1438 55%,#130e2c);
+  /* A carta é o contêiner: nome, tipo, estrela e stats escalam com a
+     largura dela, então a mesma carta cabe no campo estreito do celular,
+     na mão, na galeria e no detalhe sem quebrar nem estourar a moldura. */
+  container-type:inline-size;
+}
+.card > *{--cost:54px; --cost:clamp(36px,30cqw,54px)}
+button.card{cursor:pointer}
+.card .cname{font-family:"Cinzel",serif; font-weight:900; font-size:1.05rem;
+  font-size:min(10.5cqw,1.15rem); line-height:1.12; min-height:1.12em;
+  display:flex; align-items:center;
+  padding-right:44px; padding-right:calc(var(--cost)*.8);
+  letter-spacing:.02em; text-transform:uppercase; color:#fffdf4;
+  text-shadow:0 2px 8px rgba(0,0,0,.6); overflow-wrap:normal; word-break:normal}
+.card .cname span{min-width:0}
+/* Nome mais comprido, letra menor — nunca quebra no meio da palavra */
+.card .cname.name-long{font-size:.95rem; font-size:min(8.2cqw,1.08rem)}
+.card .cname.name-xlong{font-size:.86rem; font-size:min(7.4cqw,1rem)}
+.card .cname.name-xxlong{font-size:.8rem; font-size:min(6.4cqw,.95rem)}
+.card .cname.name-xxxlong{font-size:.74rem; font-size:min(5.4cqw,.9rem)}
+/* No campo o nome fica sempre numa linha só, alinhado com os vizinhos */
+.field .card .cname{white-space:nowrap}
+.field .card .cname.name-xxlong,
+.field .card .cname.name-xxxlong{font-size:min(5.3cqw,.95rem)}
+/* Na mão e na galeria há nomes de duas linhas (Ataque Poderoso, Tempestade
+   do Olimpo): reserva a altura das duas linhas pra arte alinhar na fileira */
+.hand .card .cname,.collection .card .cname{min-height:2.1rem; min-height:min(21cqw,2.6rem)}
+.card .ctype{display:flex; align-items:center; gap:2px 6px; flex-wrap:wrap;
+  font-size:.72rem; font-size:clamp(.54rem,4.8cqw,.8rem);
+  font-weight:900; letter-spacing:.05em; text-transform:uppercase;
+  color:#ffd83d; padding-right:44px; padding-right:calc(var(--cost)*.8); line-height:1.25}
+.card .ctype-part{display:inline-flex; align-items:center; gap:4px; white-space:nowrap}
+.card .ctype svg{width:13px; height:13px; width:clamp(11px,7cqw,17px); height:clamp(11px,7cqw,17px); flex:none}
+.card .ctype .dot{opacity:.75}
+/* Carta estreita: o tipo pode ir pra segunda linha (ícone junto do rótulo);
+   reserva as duas linhas pra arte não desalinhar entre cartas da fileira */
+@container (max-width:190px){
+  .field .card .ctype,.hand .card .ctype,
+  .collection .card .ctype,.party-grid .card .ctype{min-height:2.5em}
+}
+.card .art{
+  aspect-ratio:1/1; width:100%; border-radius:11px; overflow:hidden; flex:none;
+  border:3px solid #ffd83d; background:#e8dcc0;
+  box-shadow:inset 0 0 0 1px rgba(122,84,0,.6), 0 3px 10px rgba(0,0,0,.45);
+}
+.card .art img{display:block; width:100%; height:100%; object-fit:cover}
+.card .ability{font-size:.86rem; line-height:1.38; flex:1; color:#f6f1de}
+.card .ability b{color:#ffd83d; font-size:.95rem}
+.card .flavor{font-size:.76rem; font-style:italic; opacity:.72; line-height:1.32}
+/* Estrela de 4 pontas (brilho ✨) com o custo de Fé dentro */
+.cost{
+  position:absolute; top:4px; right:5px; width:54px; height:54px;
+  width:var(--cost); height:var(--cost); z-index:2;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  color:#4a3200; pointer-events:none;
+  filter:drop-shadow(0 0 7px rgba(255,224,92,.95)) drop-shadow(0 2px 4px rgba(0,0,0,.5));
+}
+.cost svg{position:absolute; inset:0; width:100%; height:100%}
+.cost .cost-num{position:relative; font-weight:900; font-size:1.1rem;
+  font-size:clamp(13px,calc(var(--cost)*.36),20px); line-height:.95}
+.cost .cost-fe{position:relative; font-weight:900; font-size:.5rem;
+  font-size:clamp(6px,calc(var(--cost)*.17),9px); letter-spacing:.16em; line-height:1}
+/* ATQ/DEF/vida menores e proporcionais à carta; a vida (ex.: 10/10) ganha
+   uma coluna mais larga pra nunca passar da moldura */
+.stats{display:grid; grid-template-columns:.8fr .8fr 1.4fr; gap:5px; margin-top:auto}
+.stat{min-width:0; display:flex; align-items:center; justify-content:center; gap:3px; border-radius:9px;
+  padding:4px 2px; font-weight:900; font-size:.86rem; font-size:clamp(.56rem,6.8cqw,.98rem);
+  letter-spacing:-.02em; font-variant-numeric:tabular-nums; white-space:nowrap; color:#fffdf4;
+  background:rgba(0,0,0,.42); border:1.5px solid rgba(255,216,61,.55)}
+.stat svg{width:14px; height:14px; width:clamp(9px,7.5cqw,18px); height:clamp(9px,7.5cqw,18px); flex:none}
+.stat .hp-max{font-size:.8em; opacity:.85}
+.stat.buffed{color:#8df0ae; border-color:#2f9e5f}
+.stat.hurt{color:#ff9d94}
+/* Tons por categoria, sempre sobre o índigo profundo da carta modelo */
+.tier-tita{background:linear-gradient(170deg,#33265e,#1d1542 55%,#140e30);
+  box-shadow:0 8px 24px rgba(0,0,0,.5), inset 0 0 0 2px rgba(122,84,0,.55), 0 0 22px rgba(255,216,61,.5)}
+.tier-deus{background:linear-gradient(170deg,#2a2154,#1a1438 55%,#130e2c)}
+.tier-semideus{background:linear-gradient(170deg,#2e2148,#1c1436 55%,#130e2a)}
+.tier-heroi{background:linear-gradient(170deg,#22254e,#161436 55%,#100e2c)}
+.tier-monstro{background:linear-gradient(170deg,#23204a,#171233 55%,#100d28)}
+.type-comando{background:linear-gradient(170deg,#35204e,#201236 55%,#150c2c)}
+.type-cenario.aff-mar{background:linear-gradient(170deg,#173a5e,#12203f 55%,#0d1830)}
+.type-cenario.aff-ceu{background:linear-gradient(170deg,#24356b,#182247 55%,#111836)}
+.type-cenario.aff-submundo{background:linear-gradient(170deg,#2c1e4a,#1a1236 55%,#120c28)}
+.type-cenario.aff-guerra{background:linear-gradient(170deg,#3d1e3e,#241233 55%,#170c28)}
+.type-cenario.aff-natureza{background:linear-gradient(170deg,#1d3a44,#152638 55%,#101a2c)}
+.type-cenario.aff-fogo{background:linear-gradient(170deg,#3a2440,#221430 55%,#160d26)}
+/* No campo a carta mantém o padrão, sem o texto da habilidade (toque para inspecionar) */
+.card.in-field .ability, .card.in-field .flavor{display:none}
+.card.selected{transform:translateY(-8px); box-shadow:0 0 0 3px var(--gold2), 0 14px 26px rgba(0,0,0,.45)}
+.card.targetable{box-shadow:0 0 0 3px #ff5a4e, 0 0 22px rgba(255,90,78,.75); animation:pulse 1s ease-in-out infinite; cursor:pointer}
+.card.ally-target{box-shadow:0 0 0 3px #4ecb71, 0 0 20px rgba(78,203,113,.7); animation:pulse 1s ease-in-out infinite; cursor:pointer}
+@keyframes pulse{50%{filter:brightness(1.22)}}
+.card.unaffordable{filter:grayscale(.55) brightness(.75)}
+.card.stunned::before{
+  content:"ATORDOADO"; position:absolute; top:44%; left:50%; transform:translate(-50%,-50%) rotate(-9deg);
+  background:rgba(20,16,40,.88); color:#cdbcf5; font-weight:900; letter-spacing:.14em; font-size:.72rem;
+  padding:4px 10px; border-radius:6px; border:1px solid #8b76c9; z-index:3; white-space:nowrap;
+}
+.card .badges{display:flex; flex-wrap:wrap; gap:3px; align-items:center}
+/* No campo a fileira de selos existe sempre (mesmo vazia), pra arte das
+   cartas lado a lado ficar na mesma altura */
+.card.in-field .badges{min-height:1.15rem}
+.badge{font-size:.62rem; font-weight:900; letter-spacing:.06em; padding:2px 6px; border-radius:999px; background:rgba(0,0,0,.55); border:1px solid rgba(255,255,255,.3)}
+.badge.buff{color:#8df0ae; border-color:#2f9e5f}
+.badge.role-tanque{color:#bcd3f2; border-color:#5b84c4}
+.badge.role-atacante{color:#ffb3ab; border-color:#c45b4e}
+.badge.role-equilibrado{color:#a8d86e; border-color:#6f9e3d}
+.badge.armed{color:#ffe97a; border-color:#d4a017; background:rgba(74,50,0,.65)}
+.fe-orb.over{background:radial-gradient(circle at 35% 30%,#fff3c4,#ffb700 60%,#8a6408); border-color:#ffe97a; box-shadow:0 0 8px rgba(255,183,0,.9)}
+/* Monte do Submundo: cartas derrotadas, atrás do botão Submundo no topo
+   do tabuleiro (painel que abre por cima, sem ocupar a tela da batalha) */
+.submundo-badge{background:#5b3a8e}
+.modal.submundo-modal{background:linear-gradient(170deg,#2a1c52,#150e30 70%); color:#eef2f8;
+  border-color:rgba(168,150,220,.75)}
+.modal.submundo-modal h2{color:#e6dcff}
+.modal.submundo-modal .sub{color:#b9a8e8; margin:0}
+.submundo-strip{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0 0}
+.submundo-pile{border:1px solid rgba(168,150,220,.55); border-radius:14px; padding:9px 11px;
+  background:linear-gradient(170deg, rgba(88,64,160,.28), rgba(0,0,0,.3) 60%)}
+.submundo-head{display:flex; align-items:center; gap:7px; font-family:"Cinzel",serif; font-weight:900;
+  letter-spacing:.06em; font-size:.92rem; color:#d9ccff}
+.submundo-head svg{width:17px; height:17px; flex:none}
+.submundo-count{margin-left:auto; font-family:"Alegreya Sans",sans-serif; font-size:.76rem; font-weight:800;
+  color:var(--board-ink); border:1px solid rgba(255,255,255,.3); border-radius:999px; padding:1px 8px; background:rgba(0,0,0,.35)}
+.submundo-sub{margin:3px 0 0; color:var(--board-muted); font-size:.8rem; line-height:1.35}
+.submundo-cards{display:flex; flex-wrap:wrap; gap:7px; margin-top:8px}
+.submundo-empty{color:var(--board-muted); font-size:.86rem; line-height:1.4; padding:6px 0 2px}
+.sub-mini{position:relative; width:58px; padding:3px 3px 4px; text-align:center; min-height:0;
+  border:2px solid rgba(196,182,240,.8); border-radius:9px; color:#f6f1de;
+  background:linear-gradient(170deg,#33265e,#1a1236 65%); filter:grayscale(.35) brightness(.88);
+  box-shadow:0 6px 14px rgba(0,0,0,.5)}
+.sub-mini img{display:block; width:100%; height:42px; object-fit:cover; border-radius:6px;
+  border:1.5px solid rgba(196,182,240,.7); background:#e8dcc0}
+.sub-mini-name{display:block; margin-top:2px; font-family:"Cinzel",serif; font-weight:900; font-size:.52rem;
+  text-transform:uppercase; line-height:1.1; overflow-wrap:break-word}
+.sub-mini.pickable{filter:none; border-color:#ffe97a; cursor:pointer; animation:pulse 1s ease-in-out infinite;
+  box-shadow:0 0 0 2px #ffd83d, 0 0 18px rgba(255,216,61,.75)}
+.submundo-modal .sub-mini{width:64px}
+.submundo-modal .sub-mini img{height:48px}
+@media (max-width:640px){
+  .submundo-strip{grid-template-columns:1fr; gap:10px}
+  .submundo-pile{padding:10px}
+  .submundo-head{font-size:.88rem}
+  .submundo-modal .sub-mini{width:58px}
+  .submundo-modal .sub-mini img{height:42px}
+}
+/* Miniatura da carta de comando ativa, encaixada no canto inferior do personagem */
+.cmd-fan{
+  position:absolute; right:7px; bottom:46px; z-index:4;
+  display:flex; flex-direction:row-reverse; align-items:flex-end; pointer-events:none;
+}
+.cmd-fan-label{
+  position:absolute; right:0; bottom:calc(100% + 4px); white-space:nowrap;
+  display:flex; align-items:center; gap:4px;
+  font-size:.56rem; font-weight:900; letter-spacing:.13em; text-transform:uppercase;
+  color:#ffd83d; background:rgba(16,10,36,.92); border:1px solid rgba(255,216,61,.75);
+  border-radius:999px; padding:2px 8px; box-shadow:0 4px 10px rgba(0,0,0,.5);
+}
+.cmd-fan-label svg{width:11px; height:11px; flex:none}
+.cmd-mini{
+  position:relative; flex:none; width:64px; padding:3px 3px 4px; text-align:center;
+  border:2px solid #ffd83d; border-radius:9px;
+  background:linear-gradient(170deg,#3a2560,#1c1036 60%,#140b2a);
+  box-shadow:0 7px 16px rgba(0,0,0,.6), 0 0 10px rgba(255,216,61,.35);
+  transform:rotate(5deg);
+}
+.cmd-fan .cmd-mini:nth-child(2){z-index:5}
+.cmd-fan .cmd-mini:nth-child(3){z-index:4; margin-right:-16px; transform:rotate(-4deg) translateY(3px)}
+.cmd-fan .cmd-mini:nth-child(4){z-index:3; margin-right:-16px; transform:rotate(7deg) translateY(1px)}
+.cmd-mini img{
+  display:block; width:100%; height:34px; object-fit:cover; border-radius:6px;
+  border:1.5px solid rgba(255,216,61,.85); background:#e8dcc0;
+}
+.cmd-mini-name{
+  display:block; margin-top:2px; font-family:"Cinzel",serif; font-weight:900;
+  font-size:.52rem; letter-spacing:0; text-transform:uppercase; line-height:1.08; color:#fffdf4;
+  overflow-wrap:break-word;
+}
+.cmd-mini-status{display:block; font-size:.52rem; font-weight:900; line-height:1.15; color:#ffd83d}
+.cmd-mini.guard{border-color:#ffb35e; box-shadow:0 7px 16px rgba(0,0,0,.6), 0 0 13px rgba(255,179,94,.55)}
+.cmd-mini.guard .cmd-mini-status{color:#ffb35e}
+.cmd-mini.pending{
+  border-color:#ffe97a;
+  box-shadow:0 7px 16px rgba(0,0,0,.6), 0 0 18px rgba(255,233,122,.85);
+  animation:cmdpulse 1s ease-in-out infinite;
+}
+@keyframes cmdpulse{50%{filter:brightness(1.3)}}
+.cmd-mini.used{opacity:.66; filter:grayscale(.45)}
+.cmd-mini.used .cmd-mini-status{color:#cdbcf5}
+.cmd-count{
+  position:absolute; top:-7px; left:-7px; min-width:19px; height:19px; padding:0 4px;
+  border-radius:999px; background:#ffd83d; color:#4a3200; border:1.5px solid #8a6408;
+  font-size:.62rem; font-weight:900; display:flex; align-items:center; justify-content:center;
+  box-shadow:0 3px 8px rgba(0,0,0,.5);
+}
+.cmd-more{
+  position:relative; z-index:2; flex:none; margin-right:-14px; transform:rotate(-6deg) translateY(4px);
+  min-width:28px; height:28px; padding:0 5px; border-radius:999px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(16,10,36,.94); border:1.5px solid #ffd83d; color:#ffd83d;
+  font-size:.68rem; font-weight:900; box-shadow:0 5px 12px rgba(0,0,0,.55);
+}
+.float-dmg{
+  position:absolute; left:50%; top:34%; transform:translateX(-50%); z-index:5; pointer-events:none;
+  font-family:"Cinzel",serif; font-weight:900; font-size:1.7rem; color:#ff6b5e;
+  text-shadow:0 2px 0 #400b06, 0 4px 14px rgba(0,0,0,.7); animation:floatup 1.15s ease forwards;
+}
+.float-dmg.heal{color:#7be495; text-shadow:0 2px 0 #0b3d1e, 0 4px 14px rgba(0,0,0,.7)}
+.float-dmg.info{color:#f0c040; font-size:1.15rem}
+@keyframes floatup{to{transform:translate(-50%,-52px); opacity:0}}
+.shake{animation:shake .45s ease}
+@keyframes shake{20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+/* ---------- Board ---------- */
+.board-shell{margin-top:14px}
+.board-topbar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px}
+.board-topbar h2{margin:0; font-size:1.25rem; letter-spacing:.04em; flex:1; min-width:180px}
+.board-grid{display:block}
+.board-shell .board-topbar{max-width:980px; margin-left:auto; margin-right:auto}
+.board-topbar .btn{padding:8px 14px; position:relative}
+.chronicle-badge{
+  position:absolute; top:-8px; right:-8px; min-width:22px; height:22px; padding:0 5px;
+  border-radius:999px; background:var(--crimson); color:#fff; font-size:.74rem; font-weight:900;
+  display:flex; align-items:center; justify-content:center; border:2px solid var(--panel);
+}
+.chronicle-badge[hidden]{display:none}
+.board-wrap{
+  position:relative; max-width:980px; margin:0 auto; border-radius:20px; overflow:hidden;
+  border:1px solid var(--line); box-shadow:var(--shadow); color:var(--board-ink);
+  background:
+    radial-gradient(700px 300px at 50% 0%, rgba(212,160,23,.14), transparent),
+    linear-gradient(180deg,var(--board),var(--board2));
+  transition:background .8s ease;
+}
+.board{position:relative; z-index:2; padding:14px; color:var(--board-ink)}
+.sound-toggle{display:inline-flex; align-items:center; justify-content:center; gap:7px}
+.sound-toggle svg{width:19px; height:19px; flex:none}
+.sound-toggle[aria-pressed="false"]{opacity:.75}
+
+/* ---------- Efeitos visuais do cenário ativo ----------
+   O cenário mora ATRÁS do tabuleiro: silhuetas grandes e translúcidas
+   (ondas, nuvens, portão do Submundo, estandartes, árvores, vulcão) e as
+   partículas ficam atrás das cartas, visíveis nos vãos e através das
+   barras translúcidas — a leitura das cartas não sofre. Na frente, só o
+   aviso "O campo mudou", o clarão da troca e um brilho de relâmpago. */
+.board-fx{position:absolute; inset:0; z-index:1; pointer-events:none; overflow:hidden}
+.board-fx::before{content:""; position:absolute; inset:0; opacity:0; transition:opacity .8s ease}
+.board-wrap[data-scenario] .board-fx::before{opacity:1}
+.board-fx-front{position:absolute; inset:0; z-index:5; pointer-events:none; overflow:hidden}
+.fx-backdrop{position:absolute; inset:0; animation:fxbackdropin 1.4s ease}
+@keyframes fxbackdropin{from{opacity:0}to{opacity:1}}
+.fx-backdrop svg.scene{position:absolute; inset:0; width:100%; height:100%}
+.fx-particles{position:absolute; inset:0}
+.fx-front-particles{position:absolute; inset:0}
+/* faixas de onda/nuvem/névoa/poeira que atravessam o fundo */
+.fx-band{position:absolute; left:-6%; right:-6%; pointer-events:none; will-change:transform}
+.fx-glow-disc{position:absolute; border-radius:50%; pointer-events:none}
+/* clarão de relâmpago por cima de tudo, bem fraquinho */
+.fx-stormflash{position:absolute; inset:0; opacity:0;
+  background:radial-gradient(720px 420px at 78% 0%, rgba(220,232,255,.5), rgba(220,232,255,0) 70%);
+  animation:fxstormflash 6.5s linear infinite}
+.fx-stormflash.s2{animation-duration:9s; animation-delay:3.4s;
+  background:radial-gradient(640px 400px at 14% 0%, rgba(220,232,255,.42), rgba(220,232,255,0) 70%)}
+@keyframes fxstormflash{
+  0%,88%,92.5%,100%{opacity:0}
+  89%,91.5%{opacity:.55}
+  90.2%{opacity:.14}
+}
+/* vaga-lumes da Floresta Sagrada */
+.fx-firefly{border-radius:50%;
+  background:radial-gradient(circle, rgba(255,246,170,.95), rgba(240,220,110,.25) 55%, transparent 72%);
+  box-shadow:0 0 12px 4px rgba(255,240,160,.4);
+  animation:fxfirefly var(--d) ease-in-out infinite alternate; animation-delay:var(--dl)}
+@keyframes fxfirefly{
+  0%{transform:translate(0,0); opacity:.15}
+  35%{opacity:.95}
+  65%{transform:translate(34px,-46px); opacity:.3}
+  100%{transform:translate(-22px,-88px); opacity:.85}
+}
+.fx-p{position:absolute; pointer-events:none; will-change:transform,opacity}
+.fx-flash{position:absolute; inset:0; background:radial-gradient(circle at 50% 38%, rgba(255,236,170,.85), rgba(255,236,170,0) 65%); opacity:0; z-index:3}
+.fx-flash.go{animation:fxflash 1.1s ease-out}
+@keyframes fxflash{0%{opacity:0}18%{opacity:.85}100%{opacity:0}}
+.fx-banner{
+  position:absolute; left:50%; top:120px; transform:translate(-50%,-50%); z-index:4;
+  text-align:center; opacity:0; pointer-events:none; width:fit-content; max-width:92%;
+  padding:12px 30px 14px; border-radius:18px;
+  background:rgba(8,10,24,.72); border:1px solid rgba(212,160,23,.65);
+  box-shadow:0 14px 38px rgba(0,0,0,.5); backdrop-filter:blur(3px);
+  font-family:"Cinzel",serif; color:#f7e7b8; text-shadow:0 3px 18px rgba(0,0,0,.85), 0 0 34px rgba(212,160,23,.45);
+}
+.fx-banner .fx-banner-over{font-size:.78rem; font-weight:800; letter-spacing:.32em; text-transform:uppercase; color:#f0c040}
+.fx-banner .fx-banner-name{font-size:clamp(1.9rem,6vw,3.1rem); font-weight:900; letter-spacing:.08em; line-height:1.08}
+.fx-banner.go{animation:fxbanner 2.2s ease forwards}
+@keyframes fxbanner{
+  0%{opacity:0; transform:translate(-50%,-38%) scale(.92)}
+  16%{opacity:1; transform:translate(-50%,-50%) scale(1)}
+  76%{opacity:1}
+  100%{opacity:0; transform:translate(-50%,-58%) scale(1.02)}
+}
+/* Oceano: ondas pelo campo todo, bolhas subindo e maré embaixo */
+.board-wrap[data-scenario="oceano"]{
+  background:
+    radial-gradient(760px 340px at 50% -60px, rgba(63,190,220,.34), transparent),
+    linear-gradient(180deg,#0b4062,#07304a 46%,#04203a);
+}
+.board-wrap[data-scenario="oceano"] .board-fx::before{
+  background:
+    repeating-linear-gradient(101deg, transparent 0 90px, rgba(170,230,255,.09) 90px 140px, transparent 140px 210px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30' viewBox='0 0 120 30'%3E%3Cpath d='M0 15 Q15 2 30 15 T60 15 T90 15 T120 15' fill='none' stroke='%237fd4f2' stroke-opacity='.42' stroke-width='2.4'/%3E%3C/svg%3E");
+  background-size:auto, 120px 92px; background-repeat:repeat;
+  animation:fxwaves 9s linear infinite;
+}
+/* ondas grandes e translúcidas atravessando o fundo, em várias alturas */
+.fx-waveband{height:120px; opacity:.5;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='120' viewBox='0 0 240 120'%3E%3Cpath d='M0 62 Q30 18 60 62 T120 62 T180 62 T240 62 V120 H0 Z' fill='%233fa8cf' fill-opacity='.34'/%3E%3Cpath d='M0 62 Q30 18 60 62 T120 62 T180 62 T240 62' fill='none' stroke='%23bdeaff' stroke-opacity='.55' stroke-width='3'/%3E%3C/svg%3E");
+  background-size:240px 120px; background-repeat:repeat-x;
+  animation:fxwaves var(--d,11s) linear infinite}
+.fx-waveband.rev{animation-direction:reverse}
+@keyframes fxwaves{from{background-position:0 0}to{background-position:240px 0}}
+.fx-wave{
+  position:absolute; left:0; right:0; bottom:0; height:86px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='30' viewBox='0 0 120 30'%3E%3Cpath d='M0 15 Q15 2 30 15 T60 15 T90 15 T120 15 V30 H0 Z' fill='%231b7ea8' fill-opacity='.5'/%3E%3C/svg%3E");
+  background-size:120px 30px; background-repeat:repeat-x; background-position:0 bottom;
+  animation:fxwaves 5s linear infinite;
+}
+.fx-wave.back{bottom:26px; opacity:.55; animation-duration:8.5s; animation-direction:reverse}
+.fx-bubble{
+  bottom:-24px; border-radius:50%;
+  border:1.5px solid rgba(168,228,255,.75);
+  background:radial-gradient(circle at 34% 30%, rgba(255,255,255,.85), rgba(127,212,242,.14) 58%);
+  animation:fxrise var(--d) linear infinite; animation-delay:var(--dl);
+}
+@keyframes fxrise{
+  0%{transform:translate(0,0); opacity:0}
+  8%{opacity:.95}
+  55%{transform:translate(14px,-620px)}
+  100%{transform:translate(-10px,-1280px); opacity:0}
+}
+/* Tempestade do Olimpo: nuvens à deriva e relâmpagos */
+.board-wrap[data-scenario="olimpo"]{
+  background:
+    radial-gradient(720px 320px at 50% -70px, rgba(168,198,255,.4), transparent),
+    linear-gradient(180deg,#2a4f96,#1a3263 52%,#101f42);
+}
+.board-wrap[data-scenario="olimpo"] .board-fx::before{
+  background:
+    repeating-linear-gradient(102deg, transparent 0 34px, rgba(190,214,255,.14) 34px 36px, transparent 36px 72px),
+    repeating-linear-gradient(99deg, transparent 0 58px, rgba(160,190,240,.08) 58px 61px, transparent 61px 118px);
+  animation:fxrain 1.15s linear infinite;
+}
+@keyframes fxrain{from{background-position:0 0,0 0}to{background-position:-56px 180px,-40px 140px}}
+/* bancos de nuvem de tempestade atrás do tabuleiro: escuros em cima,
+   claros no meio, à deriva em velocidades diferentes */
+.fx-cloudbank{height:210px; filter:blur(6px);
+  background:
+    radial-gradient(340px 110px at 16% 55%, rgba(228,238,255,.5), rgba(228,238,255,0) 70%),
+    radial-gradient(430px 130px at 48% 42%, rgba(200,218,250,.46), rgba(200,218,250,0) 70%),
+    radial-gradient(360px 115px at 82% 58%, rgba(228,238,255,.44), rgba(228,238,255,0) 70%);
+  animation:fxdrift var(--d,15s) ease-in-out infinite alternate; animation-delay:var(--dl,0s)}
+.fx-cloudbank.dark{height:240px;
+  background:
+    radial-gradient(380px 125px at 12% 40%, rgba(24,34,66,.72), rgba(24,34,66,0) 72%),
+    radial-gradient(500px 150px at 50% 30%, rgba(18,28,58,.78), rgba(18,28,58,0) 72%),
+    radial-gradient(400px 130px at 88% 44%, rgba(24,34,66,.7), rgba(24,34,66,0) 72%)}
+.fx-cloud{
+  border-radius:999px; filter:blur(7px);
+  background:radial-gradient(ellipse at center, rgba(240,246,255,.62), rgba(240,246,255,0) 68%);
+  animation:fxdrift var(--d) ease-in-out infinite alternate; animation-delay:var(--dl);
+}
+@keyframes fxdrift{from{transform:translateX(-46px)}to{transform:translateX(46px)}}
+.fx-bolt{top:6px; width:64px; opacity:0; filter:drop-shadow(0 0 14px rgba(255,233,122,.95))}
+.fx-bolt svg{width:100%; height:auto; display:block}
+.fx-bolt.b1{right:9%; animation:fxlightning 6.5s linear infinite}
+.fx-bolt.b2{left:7%; width:44px; animation:fxlightning 9s linear infinite; animation-delay:3.4s}
+@keyframes fxlightning{
+  0%,88%,92.5%,100%{opacity:0}
+  89%,91.5%{opacity:1}
+  90.2%{opacity:.25}
+}
+/* Submundo: névoa e almas vagando */
+.board-wrap[data-scenario="submundo-cen"]{
+  background:
+    radial-gradient(680px 320px at 50% -60px, rgba(139,118,201,.34), transparent),
+    linear-gradient(180deg,#281a4a,#180f33 55%,#0d0920);
+}
+.board-wrap[data-scenario="submundo-cen"] .board-fx::before{
+  background:
+    radial-gradient(520px 130px at 18% 30%, rgba(168,150,220,.3), transparent 70%),
+    radial-gradient(620px 150px at 82% 62%, rgba(120,100,190,.27), transparent 70%),
+    radial-gradient(480px 120px at 45% 88%, rgba(168,150,220,.24), transparent 70%);
+  animation:fxmist 11s ease-in-out infinite alternate;
+}
+@keyframes fxmist{from{transform:translateX(-34px)}to{transform:translateX(34px)}}
+.fx-soul{
+  bottom:-20px; border-radius:50%;
+  background:radial-gradient(circle, rgba(214,240,255,.95), rgba(140,190,235,.28) 55%, transparent 72%);
+  box-shadow:0 0 16px 5px rgba(140,190,235,.4);
+  animation:fxrise var(--d) linear infinite; animation-delay:var(--dl);
+}
+.fx-mistband{
+  left:-12%; right:-12%; height:74px; filter:blur(9px);
+  background:linear-gradient(180deg, transparent, rgba(196,182,240,.3), transparent);
+  animation:fxdrift var(--d) ease-in-out infinite alternate; animation-delay:var(--dl);
+}
+/* Campo de Batalha: faíscas, poeira avermelhada e estandartes */
+.board-wrap[data-scenario="batalha"]{
+  background:
+    radial-gradient(720px 330px at 50% -60px, rgba(224,110,70,.34), transparent),
+    linear-gradient(180deg,#66241a,#45170f 54%,#2c0f09);
+}
+.board-wrap[data-scenario="batalha"] .board-fx::before{
+  background:
+    radial-gradient(760px 300px at 50% 108%, rgba(255,150,80,.22), transparent 70%),
+    repeating-linear-gradient(115deg, transparent 0 54px, rgba(255,170,120,.1) 54px 58px, transparent 58px 112px);
+  animation:fxmist 13s ease-in-out infinite alternate;
+}
+/* poeira de batalha atravessando o fundo */
+.fx-dustband{height:170px; filter:blur(8px);
+  background:
+    radial-gradient(420px 100px at 20% 55%, rgba(232,170,120,.3), rgba(232,170,120,0) 70%),
+    radial-gradient(520px 120px at 62% 45%, rgba(210,130,90,.26), rgba(210,130,90,0) 70%),
+    radial-gradient(380px 95px at 90% 60%, rgba(232,170,120,.24), rgba(232,170,120,0) 70%);
+  animation:fxdrift var(--d,14s) ease-in-out infinite alternate; animation-delay:var(--dl,0s)}
+.fx-spark{
+  bottom:-14px; border-radius:50%;
+  background:radial-gradient(circle, #ffe2a8, rgba(240,140,60,.5) 60%, transparent 74%);
+  box-shadow:0 0 10px 3px rgba(240,140,60,.45);
+  animation:fxrise var(--d) linear infinite; animation-delay:var(--dl);
+}
+.fx-banner-flag{
+  top:0; width:64px; height:190px;
+  background:linear-gradient(180deg,#9e2b25,#6e1a15);
+  border-left:3px solid #d4a017; border-right:3px solid #d4a017;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);
+  transform-origin:top center; opacity:.88;
+  animation:fxsway 3.6s ease-in-out infinite alternate;
+}
+.fx-banner-flag.left{left:22px}
+.fx-banner-flag.right{right:22px; animation-delay:1.2s}
+@keyframes fxsway{from{transform:rotate(-3.4deg)}to{transform:rotate(3.4deg)}}
+/* Floresta Sagrada: raios de luz e folhas caindo */
+.board-wrap[data-scenario="floresta"]{
+  background:
+    radial-gradient(720px 340px at 50% -70px, rgba(140,225,160,.3), transparent),
+    linear-gradient(180deg,#1a4f30,#123d24 54%,#0a2717);
+}
+.board-wrap[data-scenario="floresta"] .board-fx::before{
+  background:
+    radial-gradient(680px 320px at 50% -40px, rgba(255,240,170,.2), transparent 70%),
+    repeating-linear-gradient(104deg, transparent 0 76px, rgba(255,240,170,.15) 76px 122px, transparent 122px 182px);
+  animation:fxrays 8s ease-in-out infinite alternate;
+}
+@keyframes fxrays{from{opacity:.55}to{opacity:1}}
+.fx-leaf{
+  top:-26px; border-radius:2px 70% 2px 70%;
+  background:linear-gradient(140deg,#8df0ae,#2e7a3d);
+  box-shadow:0 2px 7px rgba(0,0,0,.4);
+  animation:fxfall var(--d) linear infinite; animation-delay:var(--dl);
+}
+@keyframes fxfall{
+  0%{transform:translate(0,0) rotate(0deg); opacity:0}
+  7%{opacity:.95}
+  50%{transform:translate(42px,640px) rotate(230deg)}
+  100%{transform:translate(-26px,1300px) rotate(470deg); opacity:0}
+}
+/* Monte Etna: brasas, fumaça e lava embaixo */
+.board-wrap[data-scenario="etna"]{
+  background:
+    radial-gradient(780px 360px at 50% 108%, rgba(255,110,30,.42), transparent),
+    linear-gradient(180deg,#472208,#2e1507 52%,#1d0b04);
+}
+.board-wrap[data-scenario="etna"] .board-fx::before{
+  background:
+    radial-gradient(420px 150px at 16% 96%, rgba(255,120,35,.44), transparent 70%),
+    radial-gradient(520px 170px at 84% 100%, rgba(255,90,25,.4), transparent 70%),
+    radial-gradient(560px 260px at 50% 62%, rgba(255,110,30,.16), transparent 72%);
+  animation:fxlava 3.4s ease-in-out infinite alternate;
+}
+@keyframes fxlava{from{opacity:.6}to{opacity:1}}
+.fx-ember{
+  bottom:-14px; border-radius:50%;
+  background:radial-gradient(circle, #ffd9a0, rgba(255,110,30,.55) 58%, transparent 74%);
+  box-shadow:0 0 12px 4px rgba(255,110,30,.5);
+  animation:fxrise var(--d) linear infinite; animation-delay:var(--dl);
+}
+.fx-smoke{
+  border-radius:999px; filter:blur(10px);
+  background:radial-gradient(ellipse at center, rgba(70,58,52,.62), rgba(70,58,52,0) 68%);
+  animation:fxdrift var(--d) ease-in-out infinite alternate; animation-delay:var(--dl);
+}
+.fx-lava{
+  position:absolute; left:0; right:0; bottom:0; height:64px;
+  background:
+    radial-gradient(300px 60px at 22% 100%, rgba(255,170,60,.85), transparent 72%),
+    radial-gradient(380px 70px at 68% 104%, rgba(255,120,30,.8), transparent 72%),
+    linear-gradient(180deg, transparent, rgba(190,60,10,.72));
+  animation:fxlava 2.8s ease-in-out infinite alternate;
+}
+.player-bar{
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap; border-radius:14px; padding:9px 12px;
+  background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.14); position:relative;
+}
+.player-bar.enemy-targetable{box-shadow:0 0 0 3px #ff5a4e, 0 0 22px rgba(255,90,78,.7); cursor:pointer; animation:pulse 1s ease-in-out infinite}
+.player-bar .who{font-family:"Cinzel",serif; font-weight:700; letter-spacing:.04em}
+.player-bar .sub{color:var(--board-muted); font-size:.85rem}
+.gloria{display:flex; align-items:center; gap:7px; font-weight:900; font-size:1.1rem}
+.gloria svg{width:20px; height:20px}
+.gloria-bar{width:110px; height:10px; border-radius:99px; background:rgba(0,0,0,.45); overflow:hidden; border:1px solid rgba(255,255,255,.25)}
+.gloria-fill{height:100%; background:linear-gradient(90deg,#c0392b,#e67e22); transition:width .5s ease}
+.fe-orbs{display:flex; gap:3px; align-items:center}
+.fe-orb{width:15px; height:15px; border-radius:50%; border:2px solid #8a6408; background:rgba(0,0,0,.4)}
+.fe-orb.on{background:radial-gradient(circle at 35% 30%,#ffe9a3,var(--gold2) 60%,#8a6408)}
+.fe-label{font-weight:800; color:#f0c040; font-size:.9rem}
+.deck-info{margin-left:auto; color:var(--board-muted); font-size:.88rem; font-weight:700; display:flex; gap:12px}
+.field{display:grid; grid-template-columns:repeat(3,minmax(0,232px)); justify-content:center; gap:10px; margin:12px 0}
+.slot{
+  border:2px dashed rgba(255,255,255,.22); border-radius:16px; min-height:308px;
+  display:flex; align-items:center; justify-content:center; color:var(--board-muted);
+  font-size:.85rem; font-weight:700; letter-spacing:.08em; text-transform:uppercase; text-align:center; padding:8px;
+  background:rgba(0,0,0,.18);
+}
+.slot.summonable{border-color:#4ecb71; color:#8df0ae; cursor:pointer; animation:pulse 1s ease-in-out infinite}
+.field .card{min-height:308px}
+.center-strip{
+  display:flex; align-items:center; gap:14px; border-radius:14px; padding:10px 14px;
+  background:rgba(0,0,0,.3); border:1px solid rgba(212,160,23,.45);
+}
+.center-strip .scen-mini{width:158px; flex:none}
+.center-strip .scen-mini .card{min-height:0}
+.center-strip .scen-mini .flavor{display:none}
+.center-strip .scen-mini .ability{font-size:.78rem}
+.center-info{flex:1; min-width:160px}
+.center-info .turn-label{font-family:"Cinzel",serif; font-weight:900; letter-spacing:.1em; color:#f0c040; font-size:1.02rem}
+.center-info p{margin:4px 0 0; color:var(--board-muted); line-height:1.4; font-size:.94rem}
+.hand-zone{margin-top:6px}
+.hand-title{display:flex; align-items:baseline; gap:10px; flex-wrap:wrap}
+.hand-title h3{margin:8px 0 2px; font-size:1rem; letter-spacing:.06em}
+.hand-title span{color:var(--board-muted); font-size:.88rem}
+.hand{display:grid; grid-template-columns:repeat(auto-fill,minmax(158px,1fr)); gap:10px; margin-top:8px}
+.hand .card:hover{transform:translateY(-5px)}
+.hand .card.selected:hover{transform:translateY(-8px)}
+/* Mão do duelo dividida em dois lados: personagens | cartas de ação */
+.hand-split{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; margin-top:8px; align-items:start}
+.hand-side{border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:11px; background:rgba(0,0,0,.22)}
+.hand-side.characters{border-color:rgba(212,160,23,.6); background:linear-gradient(170deg, rgba(212,160,23,.13), rgba(0,0,0,.24) 55%)}
+.hand-side.actions{border-color:rgba(212,105,91,.65); background:linear-gradient(170deg, rgba(158,43,37,.2), rgba(0,0,0,.24) 55%)}
+.hand-side-head{display:flex; align-items:center; gap:8px}
+.hand-side-head svg{width:20px; height:20px; flex:none}
+.hand-side-head h4{margin:0; font-family:"Cinzel",serif; font-size:.98rem; letter-spacing:.05em}
+.hand-side.characters .hand-side-head h4{color:#f0c040}
+.hand-side.actions .hand-side-head h4{color:#ffb3ab}
+.hand-count{margin-left:auto; flex:none; font-size:.78rem; font-weight:800; color:var(--board-ink);
+  border:1px solid rgba(255,255,255,.28); border-radius:999px; padding:2px 9px; background:rgba(0,0,0,.35)}
+.hand-side-sub{margin:4px 0 0; color:var(--board-muted); font-size:.84rem; line-height:1.35}
+.hand-side .hand{grid-template-columns:repeat(auto-fill,minmax(142px,1fr)); margin-top:10px}
+.hand-empty{border:2px dashed rgba(255,255,255,.18); border-radius:12px; padding:20px 12px; margin-top:10px;
+  text-align:center; color:var(--board-muted); font-size:.9rem; line-height:1.45}
+@media (max-width:760px){
+  .hand-split{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:640px){
+  .hand-side{padding:9px}
+  .hand-side .hand{grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px}
+}
+.action-bar{
+  margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+  background:var(--panel); color:var(--ink); border:1px solid var(--gold); border-radius:16px;
+  padding:10px 12px; box-shadow:0 12px 30px rgba(0,0,0,.35);
+}
+.action-bar .hint{flex:1; min-width:200px; line-height:1.4; font-weight:600}
+.action-bar .hint b{color:var(--gold)}
+.chronicle-modal{text-align:left}
+.chronicle-modal h2{text-align:left}
+.chronicle-modal .sub{text-align:left; margin:0 0 12px}
+.log{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:7px; max-height:46vh; overflow:auto; font-size:.95rem; line-height:1.45}
+.log li{border-bottom:1px solid var(--line); padding-bottom:6px; color:var(--muted)}
+.log li b{color:var(--ink)}
+.log li.good{color:var(--good)} .log li.bad{color:var(--bad)}
+.inspector{margin-top:12px; border-top:1px solid var(--line); padding-top:10px; font-size:.92rem; line-height:1.45; color:var(--muted)}
+.inspector b{color:var(--ink)}
+@media (max-width:640px){
+  .board-topbar{gap:7px}
+  .board-topbar h2{flex-basis:100%}
+  .board-topbar .btn{flex:1 1 auto; padding:7px 11px; font-size:.92rem}
+  .board{padding:8px}
+  .field{gap:6px; margin:9px 0}
+  .slot{min-height:196px; font-size:.7rem}
+  .field .card{min-height:196px; padding:7px 6px 8px; border-width:2px}
+  .field .card .art{border-width:2px}
+  .card.in-field .badges{min-height:1rem}
+  .action-bar{padding:8px 10px; gap:7px}
+  .action-bar .hint{font-size:.92rem; min-width:150px}
+  .action-bar .btn{padding:8px 13px; font-size:.95rem}
+  .card .ability{font-size:.76rem} .card .ability b{font-size:.82rem} .card .flavor{display:none}
+  .stats{gap:4px}
+  .stat{gap:2px; padding:3px 1px}
+  .badge{font-size:.56rem; padding:2px 5px}
+  .field .card .cmd-fan{right:4px; bottom:36px}
+  .field .card .cmd-mini{width:47px; padding:2px 2px 3px; border-width:1.5px; border-radius:7px}
+  .field .card .cmd-fan .cmd-mini:nth-child(3),
+  .field .card .cmd-fan .cmd-mini:nth-child(4){margin-right:-16px}
+  .field .card .cmd-mini img{height:24px; border-radius:5px}
+  .field .card .cmd-mini-name{font-size:.44rem}
+  .field .card .cmd-mini-status{font-size:.45rem}
+  .field .card .cmd-fan-label{font-size:.42rem; padding:1px 5px; letter-spacing:.04em}
+  .field .card .cmd-fan-label svg{width:8px; height:8px}
+  .field .card .cmd-count{min-width:16px; height:16px; font-size:.54rem; top:-6px; left:-6px}
+  .field .card .cmd-more{min-width:23px; height:23px; font-size:.6rem; margin-right:-10px}
+  .hand{grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px}
+  .center-strip{flex-direction:column; align-items:stretch}
+  .center-strip .scen-mini{width:100%}
+  .gloria-bar{width:70px}
+  .deck-info{margin-left:0}
+  .node{flex-basis:calc(50% - 7px); padding:10px 11px}
+  .node b{font-size:.9rem} .node span{font-size:.8rem}
+  .map-layer{gap:10px}
+}
+/* ---------- Campaign map / party / rewards ---------- */
+.map-wrap{position:relative; margin-top:8px}
+.map-layer{display:flex; justify-content:center; gap:14px; flex-wrap:wrap; position:relative; padding:10px 0}
+.map-layer + .map-layer::before{
+  content:""; position:absolute; top:-14px; left:50%; width:3px; height:26px;
+  background:repeating-linear-gradient(180deg,var(--gold) 0 5px, transparent 5px 10px);
+}
+.node{
+  flex:0 1 196px; width:196px; border-radius:16px; padding:13px 14px; text-align:left;
+  background:var(--panel); border:2px solid var(--line); color:var(--ink); box-shadow:var(--shadow);
+}
+.node b{font-family:"Cinzel",serif; display:block; font-size:1rem; letter-spacing:.03em}
+.node span{color:var(--muted); font-size:.88rem; line-height:1.4; display:block; margin-top:3px}
+.node .node-tag{font-size:.7rem; font-weight:900; letter-spacing:.12em; text-transform:uppercase; color:var(--gold)}
+.node.available{border-color:var(--gold2); cursor:pointer; animation:pulse 1.6s ease-in-out infinite}
+.node.available:hover{transform:translateY(-3px)}
+.node.done{opacity:.62; border-color:var(--good)}
+.node.locked{opacity:.45}
+.node.boss{border-color:var(--crimson); background:linear-gradient(160deg,var(--panel), rgba(158,43,37,.16))}
+.party-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:12px; margin-top:12px}
+.party-grid .card.picked{box-shadow:0 0 0 3px var(--gold2), 0 0 24px rgba(212,160,23,.65); transform:translateY(-5px)}
+.reward-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-top:14px}
+.reward{
+  text-align:left; border-radius:16px; padding:16px; background:var(--panel2);
+  border:2px solid var(--gold); color:var(--ink); box-shadow:var(--shadow);
+}
+.reward:hover{transform:translateY(-3px)}
+.reward b{font-family:"Cinzel",serif; display:block; font-size:1.08rem; margin-bottom:5px}
+.reward span{color:var(--muted); line-height:1.45; font-size:.94rem}
+.party-status{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+.party-chip{border:1px solid var(--line); background:var(--panel); border-radius:12px; padding:8px 12px; font-weight:700}
+.party-chip.fallen{opacity:.55; text-decoration:line-through}
+.party-chip .hp{color:var(--bad); font-weight:900}
+@media (max-width:640px){
+  .node{flex-basis:calc(50% - 5px); width:auto; padding:10px 11px}
+  .node b{font-size:.9rem} .node span{font-size:.8rem}
+  .map-layer{gap:10px}
+}
+/* ---------- Collection / modal / overlay ---------- */
+.filters{display:flex; gap:8px; flex-wrap:wrap; margin:14px 0}
+.filter-btn{border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:999px; padding:7px 16px; font-weight:800}
+.filter-btn.on{background:var(--navy); color:#f0c040; border-color:var(--gold)}
+.collection{display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:12px}
+.gallery-search{
+  width:100%; margin-top:14px; padding:11px 14px; border-radius:12px; font:inherit;
+  border:1px solid var(--line); background:var(--panel); color:var(--ink);
+}
+.gallery-search:focus-visible{outline:3px solid var(--gold2); outline-offset:2px}
+.gallery-count{color:var(--muted); font-weight:700; margin:0 0 4px}
+.gallery-item{display:flex; flex-direction:column; gap:6px}
+.gallery-item .card{flex:1}
+.gallery-tag{align-self:center; font-size:.74rem; font-weight:900; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--gold); border:1px solid var(--gold); border-radius:999px; padding:2px 10px; text-align:center}
+.gallery-empty{grid-column:1/-1; text-align:center; color:var(--muted); padding:34px 12px; line-height:1.5}
+.card-detail{display:flex; gap:18px; flex-wrap:wrap; text-align:left}
+.card-detail .detail-card{width:262px; flex:none}
+.card-detail .detail-info{flex:1; min-width:220px; line-height:1.55; color:var(--muted)}
+.card-detail .detail-info b{color:var(--ink)}
+.card-detail .detail-info p{margin:0 0 9px}
+@media (max-width:560px){.card-detail .detail-card{width:min(262px,100%); margin:0 auto}}
+.overlay{
+  position:fixed; inset:0; background:rgba(6,10,20,.72); z-index:50; display:none;
+  align-items:center; justify-content:center; padding:16px; overflow:auto;
+}
+.overlay.open{display:flex}
+.modal{
+  background:var(--panel); color:var(--ink); border:1px solid var(--gold); border-radius:20px;
+  max-width:640px; width:100%; padding:24px; box-shadow:0 24px 60px rgba(0,0,0,.5); margin:auto;
+}
+.modal h2{margin:0 0 8px; font-size:1.7rem; letter-spacing:.04em; text-align:center}
+.modal .sub{text-align:center; color:var(--muted); line-height:1.5}
+.modal .actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:18px}
+.modal .actions .btn{flex:1; min-width:150px}
+.rules{line-height:1.55; color:var(--muted); padding-left:20px}
+.rules b{color:var(--ink)}
+.rules li{margin-bottom:8px}
+.intent{font-size:.78rem; font-weight:800; color:#ffb3ab; text-align:center; margin-top:5px; min-height:1em}
+.foot-note{text-align:center; color:var(--muted); margin-top:26px; font-size:.92rem; line-height:1.5}
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <!-- ============ MENU ============ -->
+  <section id="screen-menu" class="screen active">
+    <div class="hero">
+      <img src="assets/olimpo.webp" alt="Ilustração de Zeus com um raio, Poseidon com o tridente no mar e Atena com lança, escudo e coruja diante de um templo no Olimpo">
+      <div class="hero-shade"></div>
+      <div class="hero-text">
+        <div class="over">Mitologia Grega · Jogo de Cartas</div>
+        <h1>PANTEÃO</h1>
+        <p>Comande deuses, titãs, heróis e monstros. Jogue cartas de <b>comando</b> para atacar e usar habilidades — e mude o <b>cenário</b> do campo para fortalecer quem combina com ele.</p>
+      </div>
+    </div>
+    <div class="keyline" aria-hidden="true"></div>
+
+    <div class="mode-grid">
+      <article class="mode-card">
+        <img src="assets/olimpo.webp" alt="Deuses gregos reunidos no Olimpo">
+        <div class="body">
+          <span class="mode-tag">1 vs 1 · Contra a máquina</span>
+          <h2>Duelo de Panteões</h2>
+          <p>Você e um panteão rival, cada um com seu baralho de 40 cartas, 3 espaços de personagem e 30 de Glória. Invoque, comande os ataques e brigue pelo cenário: quem zerar a Glória do outro vence.</p>
+          <button class="btn" data-action="start-duel">Entrar no duelo</button>
+        </div>
+      </article>
+      <article class="mode-card">
+        <img src="assets/labirinto.webp" alt="Labirinto grego com tochas, tesouro e a silhueta do Minotauro ao fundo">
+        <div class="body">
+          <span class="mode-tag">Campanha · 2 a 4 jogadores</span>
+          <h2>Masmorra Mitológica</h2>
+          <p>Um grupo de heróis explora o labirinto junto, sala por sala, enfrentando monstros até o trono de Cronos. Cada jogador pode controlar um personagem do grupo — aqui, você comanda todos. A vida do grupo persiste entre as batalhas.</p>
+          <button class="btn" data-action="open-campaign">Explorar a masmorra</button>
+        </div>
+      </article>
+    </div>
+
+    <div class="menu-actions">
+      <button class="btn secondary" data-action="open-collection" data-from="menu">Galeria de cartas</button>
+      <button class="btn secondary" data-action="open-help">Como jogar</button>
+      <button class="btn secondary sound-toggle" data-action="toggle-sound" aria-pressed="true" aria-label="Desligar o som do jogo">Som ligado</button>
+    </div>
+
+    <div class="panel">
+      <h2>Quem é mais forte?</h2>
+      <p><b>Deuses têm o maior ATQ do jogo</b> e <b>titãs têm a maior DEF e vida</b> — com ATQ ainda alto, pelo custo de Fé. Abaixo vêm semideuses, heróis e monstros em degraus claros. Dentro de cada classe há <b>tanques</b> (DEF e vida altas, ATQ menor), <b>atacantes</b> (ATQ alto, pouca defesa) e <b>equilibrados</b> (meio-termo). Tanque não protege o campo: o oponente pode atacar quem quiser.</p>
+      <div class="hierarchy">
+        <div class="hier h-tita"><span class="arr">›</span><b>Titãs</b><span>Cronos, Atlas, Prometeu. ATQ 11–13, DEF 8–10, vida 22–26: os mais resistentes.</span></div>
+        <div class="hier h-deus"><span class="arr">›</span><b>Deuses</b><span>Zeus, Poseidon e Hades com ATQ 14–16; os outros deuses, ATQ 8–13.</span></div>
+        <div class="hier h-semi"><span class="arr">›</span><b>Semideuses</b><span>Hércules, Aquiles, Perseu. ATQ 7–9, um degrau abaixo dos deuses.</span></div>
+        <div class="hier h-heroi"><span class="arr">›</span><b>Heróis</b><span>Teseu, Odisseu. ATQ 6–7: baratos, úteis e cheios de astúcia.</span></div>
+        <div class="hier h-monstro"><b>Monstros</b><span>Fortes com ATQ 7–9, fracos com ATQ 4–6. Perigosos e imprevisíveis.</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>O cenário muda a batalha</h2>
+      <p>Existe <b>um único cenário ativo</b> no centro do campo, valendo para os dois lados. Quem tem a mesma afinidade do cenário ganha <b>+3 de ATQ e +3 de Vida</b>. Seu oponente pode trocar o cenário — e o buff vai embora.</p>
+      <div class="combo" id="combo-example"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Começamos pela Grécia</h2>
+      <p>Esta primeira edição é só mitologia grega: 31 personagens, 8 comandos e 6 cenários. Se o jogo ficar bom, as próximas expansões entram uma de cada vez:</p>
+      <div class="chips">
+        <span class="chip">Mitologia Nórdica — Thor, Odin, Valhala</span>
+        <span class="chip">Mitologia Egípcia — Rá, Anúbis, o Nilo</span>
+        <span class="chip">Mitologia Brasileira — Curupira, Iara, a Floresta</span>
+      </div>
+    </div>
+    <p class="foot-note">Protótipo jogável para testar as regras. Depois de jogar, vale ajustar custos, força das cartas e o tamanho do campo.</p>
+  </section>
+
+  <!-- ============ CAMPANHA: GRUPO + MAPA ============ -->
+  <section id="screen-campaign" class="screen">
+    <div class="board-topbar">
+      <h2 class="cinzel">Masmorra Mitológica</h2>
+      <button class="btn secondary sound-toggle" data-action="toggle-sound" aria-pressed="true" aria-label="Desligar o som do jogo">Som ligado</button>
+      <button class="btn secondary" data-action="back-menu">Voltar ao menu</button>
+    </div>
+    <div id="campaign-setup">
+      <div class="hero" style="border-radius:20px">
+        <img src="assets/labirinto.webp" alt="Interior de um labirinto grego com tochas e o Minotauro ao fundo" style="height:min(38vh,340px)">
+        <div class="hero-shade"></div>
+        <div class="hero-text">
+          <div class="over">Campanha cooperativa</div>
+          <h1 style="font-size:clamp(1.9rem,6vw,3rem)">ESCOLHA O GRUPO</h1>
+          <p>Escolha <b>3 personagens</b> para descer ao labirinto. Num jogo com amigos, cada um controla um deles.</p>
+        </div>
+      </div>
+      <div class="party-grid" id="party-grid"></div>
+      <div class="action-bar">
+        <div class="hint" id="party-hint">Grupo escolhido: <b>3 de 3</b></div>
+        <button class="btn" id="btn-start-campaign" data-action="start-campaign">Entrar no labirinto</button>
+      </div>
+    </div>
+    <div id="campaign-map" hidden>
+      <div class="panel" style="margin-top:0">
+        <h2>Mapa do labirinto</h2>
+        <p id="map-hint">Escolha a próxima sala. Cada sala tem um cenário próprio — repare em quem do grupo fica mais forte nela. A vida do grupo <b>não</b> se recupera sozinha entre as batalhas.</p>
+        <div class="party-status" id="party-status"></div>
+        <div class="map-wrap" id="map-wrap"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ TABULEIRO (duelo e batalha da campanha) ============ -->
+  <section id="screen-board" class="screen board-shell">
+    <div class="board-topbar">
+      <h2 id="board-title">Duelo de Panteões</h2>
+      <button class="btn secondary" data-action="open-help">Regras</button>
+      <button class="btn secondary" data-action="open-chronicle" aria-label="Abrir a crônica da batalha">Crônica<span class="chronicle-badge" id="chronicle-badge" hidden>0</span></button>
+      <button class="btn secondary" data-action="open-submundo" aria-label="Abrir o Submundo e ver as cartas derrotadas">Submundo<span class="chronicle-badge submundo-badge" id="submundo-badge" hidden>0</span></button>
+      <button class="btn secondary" data-action="open-collection" data-from="board">Galeria</button>
+      <button class="btn secondary sound-toggle" data-action="toggle-sound" aria-pressed="true" aria-label="Desligar o som do jogo">Som ligado</button>
+      <button class="btn secondary" data-action="quit-board">Sair da partida</button>
+    </div>
+    <div class="board-grid">
+      <div class="board-wrap" id="board-wrap">
+        <!-- Cenário atrás do tabuleiro: silhuetas e partículas translúcidas,
+             atrás das cartas para não atrapalhar a leitura -->
+        <div class="board-fx" id="board-fx" aria-hidden="true">
+          <div class="fx-backdrop" id="fx-backdrop"></div>
+          <div class="fx-particles" id="fx-particles"></div>
+        </div>
+        <div class="board" id="board"></div>
+        <!-- Só o aviso de troca de campo e o clarão ficam na frente -->
+        <div class="board-fx-front" aria-hidden="true">
+          <div class="fx-front-particles" id="fx-front-particles"></div>
+          <div class="fx-flash" id="fx-flash"></div>
+          <div class="fx-banner" id="fx-banner"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ GALERIA ============ -->
+  <section id="screen-collection" class="screen">
+    <div class="board-topbar">
+      <h2 class="cinzel">Galeria de cartas</h2>
+      <button class="btn secondary" id="collection-back" data-action="back-collection">Voltar ao menu</button>
+    </div>
+    <p style="color:var(--muted); line-height:1.5; margin:0">Todas as cartas disponíveis no jogo: <b>Personagens</b> (força e habilidade), <b>Comandos</b> (ordens de ataque, defesa e habilidade) e <b>Cenários</b> (mudam o campo e bufam quem combina com eles). Custo em Fé na estrela dourada de 4 pontas, no canto superior. Toque numa carta para ver os detalhes.</p>
+    <input class="gallery-search" id="gallery-search" type="search" placeholder="Buscar por nome, habilidade, afinidade… (ex.: Poseidon, Mar, atordoa)" aria-label="Buscar cartas na galeria">
+    <div class="filters" id="collection-filters"></div>
+    <p class="gallery-count" id="gallery-count"></p>
+    <div class="collection" id="collection-grid"></div>
+  </section>
+</main>
+
+<!-- ============ OVERLAYS ============ -->
+<div class="overlay" id="overlay-help" role="dialog" aria-modal="true" aria-labelledby="help-title">
+  <div class="modal">
+    <h2 id="help-title">Como jogar</h2>
+    <ul class="rules">
+      <li><b>Objetivo do duelo:</b> zerar os 30 pontos de <b>Glória</b> do oponente. Na campanha, o grupo precisa atravessar o labirinto e derrotar Cronos.</li>
+      <li><b>Fé</b> é o recurso para jogar cartas. Sua Fé máxima sobe 1 por turno (até 10) e recarrega no início do seu turno. Titãs e deuses custam caro — segure o campo com heróis e monstros até lá.</li>
+      <li><b>Personagens</b> ocupam até 3 espaços do seu lado. Eles <b>não atacam sozinhos</b>: para atacar ou usar a habilidade, jogue uma <b>carta de Comando</b> sobre eles. No duelo, sua mão fica separada em dois lados: <b>Personagens</b> de um lado e <b>Cartas de ação</b> (ataque, defesa, habilidade e cenário) do outro.</li>
+      <li><b>Comandos:</b> Ataque, Ataque Poderoso, Fúria (ataca 2×), Habilidade, Escudo, Contra-ataque, Cura e Inspirar Tropas. Cada comando custa Fé além da carta. Comando que fica ativo no personagem aparece como uma <b>miniatura da carta de comando no canto inferior</b> dele, com o efeito escrito nela: o <b>Contra-ataque</b> fica de guarda e ativa quando o personagem é atacado (revida 4 de dano — sem ele, ninguém revida sozinho), <b>Escudo</b> e <b>Inspirar Tropas</b> são bônus permanentes, e enquanto você escolhe o alvo de um ataque ou habilidade a miniatura pulsa na carta de quem vai agir. Vale pros dois lados — dá pra ver a guarda do oponente antes de atacar.</li>
+      <li><b>Combate:</b> o dano é o ATQ do atacante menos a DEF do defensor (mínimo 1). <b>Não há revide automático</b>: uma carta só ataca com carta de Ataque e só revida se tiver um <b>Contra-ataque</b> de guarda ativo (revida 4 de dano). Enquanto houver personagens inimigos em campo, eles protegem a Glória — só dá para atacar direto com o campo vazio (ou voando, como o Pégaso e a Harpia).</li>
+      <li><b>Habilidades:</b> nenhuma habilidade vale sozinha — ela só começa a valer <b>depois de usar uma carta de Comando Habilidade no personagem</b>, inclusive as contínuas (Atena, Poseidon, Apolo, Ártemis e Cronos) e as que ficam de prontidão (desvio do Aquiles, astúcia do Odisseu, sacrifício do Quíron, retorno da Hidra…). <b>Dano de habilidade vai direto na vida, ignorando a DEF.</b> Efeitos contínuos por rodada acontecem no fim do turno de quem controla a carta.</li>
+      <li><b>Submundo:</b> toda carta derrotada em batalha vai para o <b>monte do Submundo</b> do dono dela. O botão <b>Submundo</b> no topo do tabuleiro abre os dois montes para ver as cartas (toque numa para inspecionar) sem ocupar a tela da batalha. Hades, com <b>Senhor do Submundo</b>, traz uma carta de volta de lá para o campo — o painel abre sozinho para você escolher.</li>
+      <li><b>Papéis e gênero:</b> cada personagem é <b>tanque</b>, <b>atacante</b> ou <b>equilibrado</b> dentro da classe dele — o selo na carta mostra o papel. O jogo também sabe o gênero de cada carta: a <b>Sereia</b> atordoa todos os inimigos machos e o <b>Sátiro Selvagem</b>, todas as inimigas fêmeas.</li>
+      <li><b>Cenário:</b> um por vez, no centro, valendo para os dois lados. Personagens com a mesma afinidade ganham <b>+3 ATQ e +3 Vida</b> — Poseidon no Oceano, Zeus na Tempestade do Olimpo, Hades no Submundo. Trocar o cenário tira o buff de quem perdeu a afinidade — e o tabuleiro muda junto: ondas no Oceano, relâmpagos na Tempestade do Olimpo, névoa no Submundo, brasas no Monte Etna… No duelo, cada baralho sorteia 4 dos 6 cenários, <b>1 cópia de cada um</b>; na campanha são 3 cenários sorteados, em 2 cópias.</li>
+      <li><b>Turno:</b> compre 2 cartas, invoque, comande, e encerre. Quem joga em segundo não sobe a Fé máxima nem compra essas 2 cartas no primeiro turno dele — os dois lados começam com a mesma Fé e a mesma mão. Os baralhos do duelo têm mais cartas de ação para a partida andar: são <b>8 Ataques e 6 Habilidades</b> em cada um, além de ataque poderoso, fúria e contra-ataque. Uma vez por turno você pode trocar uma carta da mão por outra do baralho. A habilidade de cada personagem só pode ser usada 1× por turno.</li>
+      <li><b>Ver a carta inteira:</b> no tabuleiro a carta fica resumida, sem o texto da habilidade. Toque numa carta em campo — sua ou do oponente — ou no cenário ativo para abrir ela <b>igual na galeria</b>, com a habilidade escrita e os valores atuais dela em campo. Isso não gasta ação nem cancela um ataque ou comando já escolhido: fechar volta pra batalha do ponto onde estava. (Com um ataque já escolhido, tocar no inimigo continua atacando; com um comando escolhido, tocar num personagem seu continua aplicando o comando.)</li>
+      <li><b>Crônica, Submundo e Galeria:</b> os botões ao lado de Regras abrem o registro da batalha, os montes de cartas derrotadas e a galeria com todas as cartas do jogo, sem sair da partida.</li>
+      <li><b>Som:</b> uma trilha épica baixa toca durante a partida — percussão de guerra marcada, cordas graves, coro masculino grave e metais e lira pontuando, clima de exército marchando. Ela muda de intensidade e de ambiência com o cenário: ondas no Oceano, chuva constante e cheia com trovões graves rolando ao fundo na Tempestade do Olimpo (só enquanto ela estiver ativa), no Submundo a marcha some e entra, bem baixinha ao fundo, uma lira grave e arrastada de lamento antigo — notas tristes e espaçadas, coro grave e distante, sinos abafados e sussurros, sem percussão, a marcha mais densa no Campo de Batalha, pássaros na Floresta Sagrada e lava borbulhando no Monte Etna. Ataques, habilidades e a troca de cenário têm sons próprios. O botão <b>Som</b> no topo liga e desliga tudo.</li>
+      <li><b>Campanha:</b> o grupo de 3 explora salas do labirinto. A vida persiste entre batalhas, quem cai fica caído até ser revivido, e após cada vitória o grupo escolhe uma recompensa. Os monstros mostram quem pretendem atacar.</li>
+    </ul>
+    <div class="actions"><button class="btn" data-action="close-help">Entendi, vamos jogar</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-chronicle" role="dialog" aria-modal="true" aria-labelledby="chronicle-title">
+  <div class="modal chronicle-modal">
+    <h2 id="chronicle-title">Crônica da batalha</h2>
+    <p class="sub">Tudo o que aconteceu na partida, do mais recente para o mais antigo.</p>
+    <ul class="log" id="log"></ul>
+    <div class="inspector" id="inspector">Clique numa carta durante a partida para ver os detalhes dela aqui.</div>
+    <div class="actions"><button class="btn" data-action="close-chronicle">Voltar à batalha</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-submundo" role="dialog" aria-modal="true" aria-labelledby="submundo-title">
+  <div class="modal submundo-modal" style="max-width:760px">
+    <h2 id="submundo-title">Submundo</h2>
+    <p class="sub">As cartas derrotadas em batalha, dos dois lados. Toque numa carta para ver os detalhes dela.</p>
+    <div id="submundo-body"></div>
+    <div class="actions"><button class="btn" data-action="close-submundo">Voltar à batalha</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-card" role="dialog" aria-modal="true" aria-labelledby="card-detail-title">
+  <div class="modal" style="max-width:720px">
+    <h2 id="card-detail-title">Carta</h2>
+    <div class="card-detail" id="card-detail"></div>
+    <div class="actions"><button class="btn" data-action="close-card">Fechar</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-end" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h2 id="end-title">Vitória!</h2>
+    <p class="sub" id="end-text"></p>
+    <div class="actions" id="end-actions"></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay-reward" role="dialog" aria-modal="true">
+  <div class="modal" style="max-width:760px">
+    <h2>Sala vencida!</h2>
+    <p class="sub" id="reward-text">O grupo encontra um tesouro. Escolham uma recompensa:</p>
+    <div class="reward-grid" id="reward-grid"></div>
+  </div>
+</div>
+
+<script src="game1.js"></script><script src="game2.js"></script><script src="game3.js"></script>
+</body>
+</html>

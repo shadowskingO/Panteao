@@ -1,0 +1,5 @@
+{
+  "name": "panteao-jogo",
+  "private": true,
+  "scripts": { "build": "node build-assets.js" }
+}

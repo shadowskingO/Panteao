@@ -1,0 +1,1395 @@
+function resolveAbility(caster, target){
+  var side = sideOf(caster);
+  var foe = other(side);
+  var d = defOf(caster);
+  var ab = d.ability;
+  caster.abilityUsed = true;
+  caster.abilityUsedBattle = true;
+  logMsg("<b>" + esc(d.name) + "</b> usou <b>" + esc(ab.name) + "</b>.");
+  sfxAbility();
+  render();
+  spawnFloat(caster.uid, ab.name, "info");
+  switch(ab.kind){
+    case "damageOne":
+      dealDamage(target, ab.amount, {source: caster, kind: "ability"});
+      break;
+    case "damageAll":
+      fieldChars(foe).slice().forEach(function(t){ dealDamage(t, ab.amount, {source: caster, kind: "ability"}); });
+      break;
+    case "stunAll":
+      fieldChars(foe).slice().forEach(function(t){ stunChar(t, caster); });
+      logMsg("Todos os inimigos ficaram atordoados por uma rodada.");
+      break;
+    case "stunGender": {
+      var targets = fieldChars(foe).filter(function(t){ return defOf(t).gender === ab.gender; });
+      targets.forEach(function(t){ stunChar(t, caster); });
+      logMsg(targets.length
+        ? "<b>" + esc(d.name) + "</b> atordoou " + targets.map(function(t){ return esc(defOf(t).name); }).join(", ") + " por uma rodada."
+        : "Nenhum inimigo " + (ab.gender === "m" ? "macho" : "fêmea") + " em campo para atordoar.");
+      break;
+    }
+    case "stunOne":
+      stunChar(target, caster);
+      break;
+    case "petrify":
+      if(target.hp <= ab.amount){
+        if(destroyChar(target, caster)) logMsg("<b>" + esc(defOf(target).name) + "</b> virou pedra!");
+      } else stunChar(target, caster);
+      break;
+    case "healAll":
+      fieldChars(side).forEach(function(t){ healChar(t, ab.amount); });
+      break;
+    case "draw":
+      drawCards(side, ab.amount);
+      if(d.id === "teseu") healChar(caster, 3);
+      break;
+    case "reviveSubmundo": {
+      var pile = G[side].submundo || [];
+      var at = pile.indexOf(target);
+      var slot = G[side].field.indexOf(null);
+      if(at >= 0 && slot >= 0){
+        pile.splice(at, 1);
+        resetCharState(target);
+        G[side].field[slot] = target;
+        target.hp = effMaxHp(target);
+        logMsg("<b>" + esc(defOf(target).name) + "</b> voltou do Submundo para o campo, com a vida cheia!",
+          side === "player" ? "good" : "bad");
+        render(); spawnFloat(target.uid, "Voltou!", "heal");
+      }
+      break;
+    }
+    case "stealChar":
+      stealChar(caster, target);
+      break;
+    case "buffOneAtk":
+      if(!target) break;
+      target.atkBonus += ab.amount;
+      logMsg("<b>" + esc(defOf(target).name) + "</b> ganhou uma arma forjada: +" + ab.amount + " de ATQ permanente.");
+      render(); spawnFloat(target.uid, "+" + ab.amount + " ATQ", "info");
+      break;
+    case "mutualAttack": {
+      var hits = [];
+      ["player","enemy"].forEach(function(s){
+        G[s].field.forEach(function(c, i){
+          if(!c || c.hp <= 0) return;
+          var foes = G[other(s)].field;
+          var t = (foes[i] && foes[i].hp > 0) ? foes[i] : fieldChars(other(s))[0];
+          if(t) hits.push({from: c, to: t, dmg: Math.max(1, effAtk(c) - effDef(t))});
+        });
+      });
+      logMsg("A fúria da guerra tomou o campo: todas as cartas se atacaram ao mesmo tempo!");
+      hits.forEach(function(h){
+        logMsg("<b>" + esc(defOf(h.from).name) + "</b> golpeou <b>" + esc(defOf(h.to).name) + "</b>: " + h.dmg + " de dano.");
+        dealDamage(h.to, h.dmg, {source: h.from, kind: "attack"});
+      });
+      break;
+    }
+    case "auraDef":
+      caster.auraOn = true;
+      logMsg("A estratégia de <b>Atena</b> protege o campo: todas as cartas aliadas ganham +3 de DEF enquanto ela estiver em campo.");
+      render();
+      fieldChars(side).forEach(function(t){ spawnFloat(t.uid, "+3 DEF", "info"); });
+      break;
+    case "auraSea":
+      caster.auraOn = true;
+      logMsg("A maré subiu: todas as cartas do <b>Mar</b> aliadas ganham +3 de ATQ e +3 de DEF enquanto Poseidon estiver em campo.");
+      render();
+      fieldChars(side).filter(function(t){ return defOf(t).aff === "mar"; })
+        .forEach(function(t){ spawnFloat(t.uid, "+3/+3", "info"); });
+      break;
+    case "tickHeal":
+      caster.tickOn = true;
+      logMsg("<b>" + esc(ab.name) + "</b> ativada: no fim de cada turno aliado, todas as cartas aliadas curam " + ab.amount + " de vida enquanto " + esc(d.name) + " estiver em campo.");
+      render();
+      break;
+    case "tickDamageAll":
+      caster.tickOn = true;
+      logMsg("<b>Devorar o Tempo</b> ativada: no fim de cada turno aliado, todos os inimigos sofrem " + ab.amount + " de dano direto na vida enquanto Cronos estiver em campo.");
+      render();
+      break;
+    case "destroyOne":
+      if(destroyChar(target, caster))
+        logMsg("O raio supremo destruiu <b>" + esc(defOf(target).name) + "</b>!");
+      break;
+    case "wipeAll": {
+      var all = fieldChars("player").concat(fieldChars("enemy"));
+      logMsg("<b>Atlas soltou o céu!</b> Todas as cartas em campo foram destruídas e vão para o Submundo.");
+      all.forEach(function(c){
+        c.destroyed = true; c.noSave = true; c.lastAttacker = caster;
+      });
+      render();
+      break;
+    }
+    case "stealFe": {
+      var stolen = Math.floor(G[foe].fe / 2);
+      G[foe].fe -= stolen;
+      G[side].fe += stolen;
+      logMsg("<b>Prometeu</b> roubou " + stolen + " de Fé do inimigo" +
+        (G[side].fe > G[side].maxFe ? " — a Fé dele passou do limite!" : "."));
+      render();
+      break;
+    }
+    case "dodgeArm":
+      caster.dodgeReady = true;
+      logMsg("<b>Aquiles</b> está de prontidão: ele desvia do próximo ataque ou habilidade.");
+      render(); spawnFloat(caster.uid, "Desvio pronto", "info");
+      break;
+    case "reflectArm":
+      caster.reflectReady = true;
+      logMsg("<b>Odisseu</b> preparou a astúcia: o próximo ataque ou habilidade contra ele volta para o inimigo.");
+      render(); spawnFloat(caster.uid, "Astúcia pronta", "info");
+      break;
+    case "sacrificeArm":
+      caster.sacrificeReady = true;
+      logMsg("<b>Quíron</b> está pronto para se sacrificar por qualquer aliado que seria destruído.");
+      render(); spawnFloat(caster.uid, "De prontidão", "info");
+      break;
+    case "reviveArm":
+      caster.reviveReady = true;
+      logMsg("As cabeças da <b>Hidra</b> estão de prontidão: se ela cair, volta com metade dos atributos.");
+      render(); spawnFloat(caster.uid, "Cabeças prontas", "info");
+      break;
+    case "deathDefArm":
+      caster.deathDefReady = true;
+      logMsg("A pele do <b>Leão de Nemeia</b> está de prontidão: ao cair, um aliado ganha +5 de DEF.");
+      render();
+      break;
+    case "deathDragArm":
+      caster.deathDragReady = true;
+      logMsg("<b>Caríbdis</b> espera sob as ondas: quem derrotar a Cila será engolido junto.");
+      render();
+      break;
+    case "scalingArm":
+      caster.scalingReady = true;
+      logMsg("<b>Hércules</b> começou os trabalhos: +1 de ATQ para cada monstro inimigo derrotado daqui em diante.");
+      render(); spawnFloat(caster.uid, "Trabalhos!", "info");
+      break;
+    case "tripleAttack":
+      for(var h = 0; h < 3; h++){
+        if(!target || target.hp <= 0 || sideOf(target) !== foe) break;
+        if(caster.hp <= 0 || sideOf(caster) !== side) break;
+        logMsg("Cabeça " + (h + 1) + " do <b>Cérbero</b> mordeu!");
+        resolveAttack(caster, target, 0);
+      }
+      break;
+    case "flyGloria":
+      if(G.mode === "duel"){
+        logMsg("<b>" + esc(d.name) + "</b> voou por cima dos defensores e atacou a Glória direto: " + ab.amount + " de dano.");
+        damageGloria(foe, ab.amount);
+      } else {
+        var prey = fieldChars(foe).slice().sort(function(a,b){ return a.hp - b.hp; })[0];
+        if(prey){
+          logMsg("<b>" + esc(d.name) + "</b> mergulhou sobre <b>" + esc(defOf(prey).name) + "</b>: " + ab.amount + " de dano direto.");
+          dealDamage(prey, ab.amount, {source: caster, kind: "ability"});
+        }
+      }
+      break;
+  }
+  checkDeaths();
+  render();
+}
+function abilityBlockReason(caster){
+  var side = sideOf(caster);
+  if(!side) return "fora de campo";
+  var foe = other(side);
+  var ab = defOf(caster).ability;
+  var foes = fieldChars(foe);
+  switch(ab.kind){
+    case "auraDef": case "auraSea":
+      return caster.auraOn ? "a habilidade já está ativa enquanto a carta estiver em campo" : null;
+    case "tickHeal": case "tickDamageAll":
+      return caster.tickOn ? "a habilidade já está ativa enquanto a carta estiver em campo" : null;
+    case "dodgeArm": return caster.dodgeReady ? "o desvio já está de prontidão" : null;
+    case "reflectArm": return caster.reflectReady ? "a astúcia já está de prontidão" : null;
+    case "sacrificeArm": return caster.sacrificeReady ? "o sacrifício já está de prontidão" : null;
+    case "reviveArm": return caster.reviveReady ? "as cabeças já estão de prontidão" : null;
+    case "deathDefArm": return caster.deathDefReady ? "a pele já está de prontidão" : null;
+    case "deathDragArm": return caster.deathDragReady ? "Caríbdis já está à espera" : null;
+    case "scalingArm": return caster.scalingReady ? "a Força Bruta já está valendo" : null;
+    case "damageOne": case "stunOne": case "petrify": case "tripleAttack":
+    case "damageAll": case "stunAll": case "mutualAttack":
+      return foes.length ? null : "não há inimigo em campo";
+    case "stunGender":
+      return foes.some(function(t){ return defOf(t).gender === ab.gender; }) ? null
+        : "não há inimigo " + (ab.gender === "m" ? "macho" : "fêmea") + " em campo";
+    case "stealChar":
+      if(!foes.length) return "não há inimigo em campo para encantar";
+      return fieldChars(side).length < 3 ? null : "o campo está cheio: sem espaço para receber a carta encantada";
+    case "reviveSubmundo":
+      if(!(G[side].submundo || []).length) return "o Submundo está vazio: nenhuma carta derrotada para trazer de volta";
+      return fieldChars(side).length < 3 ? null : "o campo está cheio: sem espaço para a carta que voltaria do Submundo";
+    case "stealFe":
+      return (G.mode === "duel" && G[foe].fe >= 2) ? null : "o inimigo tem pouca Fé para roubar agora";
+    case "healAll":
+      return fieldChars(side).some(function(t){ return t.hp < effMaxHp(t); }) ? null : "nenhum aliado está ferido";
+    case "draw":
+      return (G.mode === "campaign" && side === "enemy") ? "monstros não compram cartas" : null;
+    case "flyGloria":
+      return (G.mode === "duel" || foes.length) ? null : "não há alvo para o mergulho";
+    default:
+      return null;
+  }
+}
+function abilityUsable(caster){ return !abilityBlockReason(caster); }
+function monsterWillUseAbility(m){
+  if(!G || G.mode !== "campaign" || m.stunned > 0 || sideOf(m) !== "enemy") return false;
+  var ab = defOf(m).ability;
+  if(!abilityUsable(m)) return false;
+  var armKinds = {reviveArm:1, deathDefArm:1, deathDragArm:1, tickDamageAll:1,
+    auraDef:1, auraSea:1, tickHeal:1, dodgeArm:1, reflectArm:1,
+    sacrificeArm:1, scalingArm:1};
+  if(armKinds[ab.kind]) return true;
+  if(m.abilityUsedBattle) return false;
+  if(ab.kind === "draw" || ab.kind === "stealFe" || ab.kind === "reviveSubmundo" ||
+     ab.kind === "stealChar" || ab.kind === "wipeAll") return false;
+  return m.monsterTurns >= 1;
+}
+function consumeHandCard(side, handIdx){
+  sfxCard(false);
+  var inst = G[side].hand[handIdx];
+  G[side].fe -= defOf(inst).cost;
+  G[side].hand.splice(handIdx, 1);
+  G[side].discard.push(inst);
+  return inst;
+}
+function checkEnd(){
+  if(!G || G.over) return true;
+  if(G.mode === "duel"){
+    if(G.enemy.gloria <= 0){ endDuel(true); return true; }
+    if(G.player.gloria <= 0){ endDuel(false); return true; }
+  } else {
+    if(fieldChars("enemy").length === 0){ campaignBattleWon(); return true; }
+    if(fieldChars("player").length === 0){ campaignBattleLost(); return true; }
+  }
+  return false;
+}
+function endDuel(won){
+  G.over = true;
+  if(won) sfxVictory(); else sfxDefeat();
+  render();
+  $("#end-title").textContent = won ? "Vitória no Olimpo!" : "Seu panteão caiu…";
+  $("#end-text").textContent = won
+    ? "A Glória do panteão rival chegou a zero na rodada " + G.round + ". Os deuses celebram — e o cenário era " + (G.scenario ? defOf(G.scenario).name : "neutro") + "."
+    : "Sua Glória chegou a zero na rodada " + G.round + ". Revanche? Trocar o cenário na hora certa e guardar comandos de ataque para os deuses costuma virar o jogo.";
+  $("#end-actions").innerHTML =
+    '<button class="btn" data-action="start-duel">Jogar de novo</button>' +
+    '<button class="btn secondary" data-action="back-menu">Voltar ao menu</button>';
+  $("#overlay-end").classList.add("open");
+}
+
+/* ================= AÇÕES DO JOGADOR ================= */
+function clearSelection(){
+  G.selectedHand = null;
+  G.pending = null;
+}
+function defaultHint(){
+  if(G.turn !== "player") return G.mode === "campaign" ? "Os monstros estão agindo…" : "O oponente está pensando…";
+  var cmds = G.player.hand.filter(function(c){ return defOf(c).type === "comando"; }).length;
+  var chars = fieldChars("player").length;
+  if(chars === 0) return G.mode === "duel"
+    ? "Invoque um personagem do lado <b>Personagens</b> da sua mão para entrar na batalha."
+    : "Invoque um personagem da sua mão para entrar na batalha.";
+  if(cmds === 0) return G.mode === "duel"
+    ? "Sem cartas de <b>Comando</b> no lado de <b>ações</b> seus personagens não atacam. Invoque, mude o cenário ou encerre o turno para comprar."
+    : "Sem cartas de <b>Comando</b> na mão seus personagens não atacam. Invoque, mude o cenário ou encerre o turno para comprar.";
+  return "Jogue um <b>Comando</b> sobre um personagem seu para atacar ou usar a habilidade dele. Fé restante: <b>" + G.player.fe + "</b>.";
+}
+function onHandCard(idx){
+  if(!G || G.busy || G.over || G.turn !== "player") return;
+  var inst = G.player.hand[idx];
+  if(!inst) return;
+  inspectDef(inst.defId);
+  if(G.selectedHand === idx){ clearSelection(); hint(defaultHint()); render(); return; }
+  clearSelection();
+  G.selectedHand = idx;
+  var d = defOf(inst);
+  if(d.cost > G.player.fe){
+    hint("<b>" + esc(d.name) + "</b> custa " + d.cost + " de Fé e você tem " + G.player.fe + ". Sua Fé máxima sobe a cada turno — ou troque esta carta.");
+  } else if(d.type === "personagem"){
+    hint(fieldChars("player").length >= 3
+      ? "Seu campo está cheio (3 personagens). Troque a carta ou aguarde um espaço abrir."
+      : "Invocar <b>" + esc(d.name) + "</b> por " + d.cost + " de Fé? Clique num espaço livre ou no botão Invocar." +
+        (scenarioAff() === d.aff ? " Ele combina com o cenário: entra com <b>+3/+3</b>!" : ""));
+  } else if(d.type === "cenario"){
+    var mine = fieldChars("player").filter(function(c){ return defOf(c).aff === d.aff; }).length;
+    var theirs = fieldChars("enemy").filter(function(c){ return defOf(c).aff === d.aff; }).length;
+    hint("Mudar o campo para <b>" + esc(d.name) + "</b> (" + d.cost + " Fé): " + mine + " personagem(ns) seu(s) e " + theirs + " do oponente ganham +3/+3." +
+      (theirs > mine ? " Cuidado: isso ajuda mais o outro lado!" : ""));
+  } else if(d.kind === "inspire"){
+    hint("<b>" + esc(d.name) + "</b>: " + esc(d.desc));
+  } else if(d.kind === "attack"){
+    hint("<b>" + esc(d.name) + "</b> (" + d.cost + " Fé): clique no personagem seu que vai atacar.");
+  } else if(d.kind === "ability"){
+    hint("<b>Habilidade</b> (" + d.cost + " Fé): clique no personagem seu que vai usar a habilidade dele.");
+  } else {
+    hint("<b>" + esc(d.name) + "</b> (" + d.cost + " Fé): clique no personagem seu que vai receber o comando.");
+  }
+  render();
+}
+function onFieldCard(side, slot){
+  if(!G) return;
+  var inst = G[side].field[slot];
+  if(!inst) return;
+  inspectDef(inst.defId);
+  /* Fora da hora de agir (turno do oponente, animação, fim de partida),
+     tocar na carta só abre ela inteira, igual na galeria. */
+  if(G.busy || G.over || G.turn !== "player"){
+    openCardDetail(inst.defId, inst, side);
+    return;
+  }
+
+  /* resolvendo alvo de ataque / habilidade */
+  if(G.pending && ((G.pending.type === "attack" && side === "enemy") ||
+     (G.pending.type === "ability-target" &&
+      (G.pending.targetSide === "any" || G.pending.targetSide === side)))){
+    var pend = G.pending;
+    if(pend.type === "attack"){
+      var hits = pend.hitsLeft;
+      clearSelection();
+      if(pend.handIdx !== null && pend.handIdx !== undefined) consumeHandCard("player", pend.handIdx);
+      resolveAttack(pend.attacker, inst, pend.bonus);
+      if(checkEnd()) return;
+      if(hits > 1 && pend.attacker.hp > 0 && sideOf(pend.attacker) === "player"){
+        G.pending = {type:"attack", attacker:pend.attacker, bonus:pend.bonus, hitsLeft:hits - 1, free:true, cmdId:pend.cmdId};
+        hint("<b>Fúria:</b> " + esc(defOf(pend.attacker).name) + " ataca de novo! Escolha o alvo.");
+      } else hint(defaultHint());
+      render();
+      return;
+    }
+    if(pend.type === "ability-target"){
+      clearSelection();
+      if(pend.handIdx !== null && pend.handIdx !== undefined) consumeHandCard("player", pend.handIdx);
+      resolveAbility(pend.caster, inst);
+      if(checkEnd()) return;
+      hint(defaultHint());
+      render();
+      return;
+    }
+  }
+
+  /* escolhendo quem recebe o comando (Inspirar Tropas vale pro grupo todo
+     e é jogado pelo botão, então tocar num personagem com ele escolhido
+     cai no clique informativo abaixo e só abre a carta) */
+  if(side === "player" && G.selectedHand !== null && !G.pending &&
+     defOf(G.player.hand[G.selectedHand]).type === "comando" &&
+     defOf(G.player.hand[G.selectedHand]).kind !== "inspire"){
+    var handIdx = G.selectedHand;
+    var cmd = defOf(G.player.hand[handIdx]);
+    if(cmd.cost > G.player.fe){ hint("Fé insuficiente para <b>" + esc(cmd.name) + "</b>."); render(); return; }
+    if(inst.stunned > 0 && (cmd.kind === "attack" || cmd.kind === "ability")){
+      hint("<b>" + esc(defOf(inst).name) + "</b> está atordoado e não age neste turno. Escolha outro personagem.");
+      render(); return;
+    }
+    if(cmd.kind === "attack"){
+      G.selectedHand = null;
+      G.pending = {type:"attack", attacker:inst, bonus:cmd.bonus || 0, hitsLeft:cmd.hits || 1, handIdx:handIdx, cmdId:cmd.id};
+      hint(canAttackGloria(inst) && fieldChars("enemy").length
+        ? "<b>" + esc(defOf(inst).name) + "</b> voa: clique num inimigo ou direto na barra de Glória do oponente."
+        : fieldChars("enemy").length
+          ? "<b>" + esc(defOf(inst).name) + "</b> vai atacar. Clique no personagem inimigo alvo."
+          : "Campo inimigo livre! Clique na barra de <b>Glória</b> do oponente para atacar direto.");
+      render();
+      return;
+    }
+    if(cmd.kind === "ability"){
+      if(inst.abilityUsed){
+        hint("<b>" + esc(defOf(inst).name) + "</b> já usou a habilidade neste turno.");
+        render(); return;
+      }
+      var block = abilityBlockReason(inst);
+      if(block){
+        hint("A habilidade de <b>" + esc(defOf(inst).name) + "</b> não pode ser usada agora: " + esc(block) + ".");
+        render(); return;
+      }
+      G.selectedHand = null;
+      var abKind = defOf(inst).ability.kind;
+      if(ABILITY_TARGET[abKind]){
+        G.pending = {type:"ability-target", caster:inst, handIdx:handIdx, cmdId:cmd.id,
+          targetSide: ABILITY_TARGET[abKind]};
+        hint("<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
+          (ABILITY_TARGET[abKind] === "any"
+            ? " Clique em qualquer carta em campo, sua ou do oponente."
+            : " Clique no personagem inimigo alvo."));
+        render();
+      } else if(abKind === "reviveSubmundo"){
+        G.pending = {type:"ability-submundo", caster:inst, handIdx:handIdx, cmdId:cmd.id};
+        hint("<b>Senhor do Submundo</b>: escolha uma carta do <b>Seu Submundo</b> para trazer ela de volta ao campo. Se fechar o painel, abra de novo pelo botão <b>Submundo</b> no topo do tabuleiro.");
+        render();
+        $("#overlay-submundo").classList.add("open");
+      } else {
+        consumeHandCard("player", handIdx);
+        resolveAbility(inst, null);
+        if(checkEnd()) return;
+        hint(defaultHint());
+        render();
+      }
+      return;
+    }
+    /* comandos de apoio: resolvem na hora, mas Escudo e Contra-ataque
+       ficam ativos no personagem (miniatura no canto inferior da carta) */
+    consumeHandCard("player", handIdx);
+    clearSelection();
+    var supportHint = null;
+    if(cmd.kind === "heal"){
+      logMsg("Você comandou <b>Cura dos Deuses</b> em " + esc(defOf(inst).name) + ".");
+      healChar(inst, cmd.amount);
+    } else if(cmd.kind === "defense"){
+      inst.defBonus += cmd.amount;
+      inst.cmdMarks.escudo = (inst.cmdMarks.escudo || 0) + 1;
+      logMsg("<b>" + esc(defOf(inst).name) + "</b> levantou o escudo: +2 de DEF.");
+      render(); spawnFloat(inst.uid, "+2 DEF", "info");
+      supportHint = "<b>Escudo</b> ativo em <b>" + esc(defOf(inst).name) + "</b>: +2 de DEF permanente. A miniatura do comando fica no canto inferior da carta dele.";
+    } else if(cmd.kind === "counter"){
+      inst.thorns = Math.max(inst.thorns, cmd.amount);
+      logMsg("<b>" + esc(defOf(inst).name) + "</b> está de guarda para contra-atacar.");
+      render(); spawnFloat(inst.uid, "De guarda", "info");
+      supportHint = "<b>Contra-ataque</b> ativo em <b>" + esc(defOf(inst).name) + "</b>: ele fica de guarda e revida com 4 de dano quando for atacado. Sem esse comando, ninguém revida sozinho. A miniatura no canto inferior da carta mostra o comando ativo.";
+    }
+    hint(supportHint || defaultHint());
+    render();
+    return;
+  }
+
+  /* clique informativo */
+  var onCard = activeCommands(inst, side);
+  var armedText = armedLabels(inst).length
+    ? " Habilidade: <b>" + armedLabels(inst).map(esc).join("; ") + "</b>."
+    : "";
+  var onCardText = onCard.length
+    ? " Comando" + (onCard.length > 1 ? "s" : "") + " na carta: " + onCard.map(function(c){
+        return "<b>" + esc(ALL_DEFS[c.id].name) + "</b> (" + esc(c.detail) + ")";
+      }).join("; ") + "."
+    : "";
+  if(side === "player"){
+    var hasCmd = G.player.hand.some(function(c){ return defOf(c).type === "comando"; });
+    hint("<b>" + esc(defOf(inst).name) + "</b> (" + (defOf(inst).role || "") + ") — ATQ " + effAtk(inst) + ", DEF " + effDef(inst) + ", Vida " + inst.hp + "/" + effMaxHp(inst) + "." + armedText + onCardText +
+      (inst.stunned > 0 ? " Atordoado neste turno." :
+       hasCmd ? " Jogue uma carta de Comando da mão sobre ele para agir." :
+       " Sem carta de Comando na mão, ele não consegue agir."));
+  } else {
+    hint("<b>" + esc(defOf(inst).name) + "</b> inimigo (" + (defOf(inst).role || "") + ") — ATQ " + effAtk(inst) + ", DEF " + effDef(inst) + ", Vida " + inst.hp + "/" + effMaxHp(inst) + "." + armedText + onCardText);
+  }
+  render();
+  /* Toque informativo: abre a carta inteira, igual na galeria, com a
+     habilidade escrita. Não gasta ação e mantém qualquer ataque ou
+     comando já escolhido esperando atrás do detalhe. */
+  openCardDetail(inst.defId, inst, side);
+}
+function onAttackGloria(){
+  if(!G || G.busy || G.over || !G.pending || G.pending.type !== "attack") return;
+  var pend = G.pending;
+  if(!canAttackGloria(pend.attacker)) return;
+  clearSelection();
+  if(pend.handIdx !== null && pend.handIdx !== undefined) consumeHandCard("player", pend.handIdx);
+  resolveAttack(pend.attacker, "gloria", pend.bonus);
+  if(checkEnd()) return;
+  if(pend.hitsLeft > 1 && pend.attacker.hp > 0){
+    G.pending = {type:"attack", attacker:pend.attacker, bonus:pend.bonus, hitsLeft:pend.hitsLeft - 1, free:true, cmdId:pend.cmdId};
+    hint("<b>Fúria:</b> ataque de novo! Clique na Glória ou num inimigo.");
+  } else hint(defaultHint());
+  render();
+}
+function doSummon(slot){
+  var idx = G.selectedHand;
+  if(idx === null) return;
+  var d = defOf(G.player.hand[idx]);
+  if(d.type !== "personagem") return;
+  if(d.cost > G.player.fe){ hint("Fé insuficiente para invocar <b>" + esc(d.name) + "</b>."); render(); return; }
+  if(fieldChars("player").length >= 3){ hint("Seu campo está cheio (3 personagens)."); render(); return; }
+  clearSelection();
+  summon("player", idx, slot);
+  hint(defaultHint());
+  render();
+}
+function doPlayScenario(){
+  var idx = G.selectedHand;
+  if(idx === null) return;
+  var inst = G.player.hand[idx];
+  var d = defOf(inst);
+  if(d.type !== "cenario") return;
+  if(d.cost > G.player.fe){ hint("Fé insuficiente para mudar o cenário."); render(); return; }
+  G.player.fe -= d.cost;
+  G.player.hand.splice(idx, 1);
+  if(G.scenario) G.player.discard.push(G.scenario);
+  clearSelection();
+  applyScenario(inst, "player");
+  hint(defaultHint());
+  render();
+}
+function doPlayInspire(){
+  var idx = G.selectedHand;
+  if(idx === null) return;
+  var d = defOf(G.player.hand[idx]);
+  if(d.kind !== "inspire") return;
+  if(d.cost > G.player.fe){ hint("Fé insuficiente."); render(); return; }
+  if(!fieldChars("player").length){ hint("Você não tem personagens em campo para inspirar."); render(); return; }
+  consumeHandCard("player", idx);
+  clearSelection();
+  fieldChars("player").forEach(function(t){
+    t.atkBonus += d.amount;
+    t.cmdMarks.inspirar = (t.cmdMarks.inspirar || 0) + 1;
+  });
+  drawCards("player", 1);
+  logMsg("Você <b>inspirou as tropas</b>: +1 de ATQ para todos e comprou 1 carta.");
+  render();
+  fieldChars("player").forEach(function(t){ spawnFloat(t.uid, "+1 ATQ", "info"); });
+  hint("<b>Inspirar Tropas</b> ativo: todos os seus personagens ganharam +1 de ATQ permanente — a miniatura do comando ficou no canto inferior de cada carta. Fé restante: <b>" + G.player.fe + "</b>.");
+  render();
+}
+function doSwapCard(){
+  var idx = G.selectedHand;
+  if(idx === null || G.swapped) return;
+  var inst = G.player.hand.splice(idx, 1)[0];
+  G.player.discard.push(inst);
+  G.swapped = true;
+  clearSelection();
+  drawCards("player", 1);
+  logMsg("Você trocou <b>" + esc(defOf(inst).name) + "</b> por outra carta do baralho.");
+  hint(defaultHint());
+  render();
+}
+
+/* ================= TURNOS ================= */
+function startPlayerTurn(first){
+  G.turn = "player";
+  G.swapped = false;
+  clearSelection();
+  if(!first){
+    G.round++;
+    G.player.maxFe = Math.min(10, G.player.maxFe + 1);
+    drawCards("player", 2);
+  }
+  G.player.fe = G.player.maxFe;
+  fieldChars("player").forEach(function(c){ c.abilityUsed = false; });
+  hint(defaultHint());
+  render();
+}
+function endPlayerTurn(){
+  if(!G || G.busy || G.over || G.turn !== "player") return;
+  clearSelection();
+  continuousTicks("player");
+  if(checkEnd()){ render(); return; }
+  fieldChars("player").forEach(function(c){ if(c.stunned > 0) c.stunned--; });
+  G.turn = "enemy";
+  G.busy = true;
+  hint(G.mode === "campaign" ? "Os monstros estão agindo…" : "O oponente está pensando…");
+  render();
+  if(G.mode === "campaign") monsterTurn();
+  else aiTurn();
+}
+function startEnemyTurn(){
+  /* Quem joga em segundo (o oponente) não sobe a Fé máxima nem compra
+     as 2 cartas no primeiro turno dele: os dois começam com a mesma Fé
+     e a mesma mão, sem o +1 de Fé permanente que ele tinha antes.
+     Da segunda rodada em diante, sobe e compra igual ao jogador. */
+  if(G.enemyFirstTurn){
+    G.enemyFirstTurn = false;
+  } else {
+    G.enemy.maxFe = Math.min(10, G.enemy.maxFe + 1);
+    drawCards("enemy", 2);
+  }
+  G.enemy.fe = G.enemy.maxFe;
+  fieldChars("enemy").forEach(function(c){ c.abilityUsed = false; });
+}
+function endEnemyTurn(){
+  continuousTicks("enemy");
+  fieldChars("enemy").forEach(function(c){ if(c.stunned > 0) c.stunned--; });
+  G.busy = false;
+  if(checkEnd()){ render(); return; }
+  startPlayerTurn(false);
+}
+
+/* ================= IA DO DUELO ================= */
+function aiHandIdx(fn){
+  return G.enemy.hand.findIndex(function(c){ return fn(defOf(c), c); });
+}
+async function aiTurn(){
+  var myG = G;
+  await wait(750);
+  if(G !== myG || G.over) return;
+  startEnemyTurn();
+  render();
+  await wait(550);
+  if(G !== myG || G.over) return;
+
+  /* 1) cenário: joga se bufa o lado dela ou tira o buff do jogador */
+  var scenIdx = aiHandIdx(function(d){ return d.type === "cenario" && d.cost <= G.enemy.fe; });
+  if(scenIdx >= 0){
+    var sd = defOf(G.enemy.hand[scenIdx]);
+    var mine = fieldChars("enemy").filter(function(c){ return defOf(c).aff === sd.aff; }).length;
+    var inHand = G.enemy.hand.some(function(c){ var d = defOf(c); return d.type === "personagem" && d.aff === sd.aff && d.cost <= G.enemy.fe - sd.cost; });
+    var playerBuffed = fieldChars("player").filter(isBuffed).length;
+    var enemyBuffed = fieldChars("enemy").filter(isBuffed).length;
+    var theirs = fieldChars("player").filter(function(c){ return defOf(c).aff === sd.aff; }).length;
+    if(((mine > 0 || inHand) && scenarioAff() !== sd.aff && theirs <= mine + 1) ||
+       (playerBuffed > enemyBuffed && theirs === 0 && Math.random() < 0.75)){
+      var inst = G.enemy.hand.splice(scenIdx, 1)[0];
+      G.enemy.fe -= sd.cost;
+      if(G.scenario) G.enemy.discard.push(G.scenario);
+      applyScenario(inst, "enemy");
+      await wait(800);
+      if(G !== myG || checkEnd()) return;
+    }
+  }
+
+  /* 2) invoca o personagem mais caro que couber, repetindo enquanto der */
+  var summoned = true;
+  while(summoned && fieldChars("enemy").length < 3){
+    summoned = false;
+    var best = -1, bestCost = -1;
+    G.enemy.hand.forEach(function(c, i){
+      var d = defOf(c);
+      if(d.type === "personagem" && d.cost <= G.enemy.fe && d.cost > bestCost){ best = i; bestCost = d.cost; }
+    });
+    if(best >= 0){
+      summon("enemy", best);
+      summoned = true;
+      await wait(750);
+      if(G !== myG || G.over) return;
+    }
+  }
+
+  /* 3) comandos: habilidade, ataques e apoio */
+  var guard = 0;
+  while(guard++ < 12){
+    if(G !== myG || checkEnd()) return;
+    var acted = await aiUseOneCommand();
+    if(G !== myG || G.over) return;
+    if(!acted) break;
+    await wait(800);
+  }
+  if(G !== myG) return;
+  endEnemyTurn();
+}
+function aiAbilityWorth(caster){
+  var kind = defOf(caster).ability.kind;
+  if(kind === "wipeAll"){
+    var mine = fieldChars("enemy").reduce(function(a,c){ return a + defOf(c).cost; }, 0);
+    var theirs = fieldChars("player").reduce(function(a,c){ return a + defOf(c).cost; }, 0);
+    return theirs > mine + 3 || (fieldChars("enemy").length === 1 && fieldChars("player").length >= 2);
+  }
+  if(kind === "mutualAttack"){
+    var myAtk = fieldChars("enemy").reduce(function(a,c){ return a + effAtk(c); }, 0);
+    var theirAtk = fieldChars("player").reduce(function(a,c){ return a + effAtk(c); }, 0);
+    return myAtk >= theirAtk - 2;
+  }
+  if(kind === "stealFe") return G.player.fe >= 4;
+  if(kind === "destroyOne") return fieldChars("player").length > 0;
+  return true;
+}
+async function aiUseOneCommand(){
+  var hand = G.enemy.hand;
+  var myChars = fieldChars("enemy").filter(function(c){ return c.stunned === 0; });
+  if(!myChars.length) return false;
+
+  /* habilidade valiosa */
+  var abIdx = aiHandIdx(function(d){ return d.kind === "ability" && d.cost <= G.enemy.fe; });
+  if(abIdx >= 0){
+    var caster = myChars.filter(function(c){
+        return !c.abilityUsed && abilityUsable(c) && aiAbilityWorth(c);
+      })
+      .sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
+    if(caster){
+      consumeHandCard("enemy", abIdx);
+      var target = null;
+      var kind = defOf(caster).ability.kind;
+      var foes = fieldChars("player");
+      if(kind === "reviveSubmundo"){
+        target = (G.enemy.submundo || []).slice()
+          .sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0] || null;
+      } else if(ABILITY_TARGET[kind] && foes.length){
+        if(kind === "buffOneAtk"){
+          target = fieldChars("enemy").slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+        } else if(kind === "destroyOne" || kind === "stealChar"){
+          target = foes.slice().sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
+        } else if(kind === "tripleAttack"){
+          target = foes.slice().sort(function(a,b){ return a.hp - b.hp; })[0];
+        } else if(kind === "petrify"){
+          var weak = foes.filter(function(t){ return t.hp <= 5 && !t.dodgeReady && !t.reflectReady; });
+          target = weak.length ? weak[0]
+            : foes.slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+        } else if(kind === "stunOne"){
+          target = foes.slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+        } else if(kind === "damageOne"){
+          var amount = defOf(caster).ability.amount;
+          var killableAb = foes.filter(function(t){
+            return t.hp <= amount && !t.dodgeReady && !t.reflectReady;
+          });
+          target = killableAb.length
+            ? killableAb.sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0]
+            : foes.slice().sort(function(a,b){ return b.hp - a.hp; })[0];
+        }
+      }
+      resolveAbility(caster, target);
+      render();
+      return true;
+    }
+  }
+
+  /* ataque: escolhe o melhor atacante e alvo */
+  var atkIdx = -1, atkCmd = null;
+  hand.forEach(function(c, i){
+    var d = defOf(c);
+    if(d.kind === "attack" && d.cost <= G.enemy.fe && (!atkCmd || (d.bonus||0) + (d.hits||1) > (atkCmd.bonus||0) + (atkCmd.hits||1))){
+      atkIdx = i; atkCmd = d;
+    }
+  });
+  if(atkIdx >= 0){
+    var attacker = myChars.slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+    var foes2 = fieldChars("player");
+    var canDirect = foes2.length === 0 || defOf(attacker).fly;
+    if(canDirect && (foes2.length === 0 || G.player.gloria <= effAtk(attacker) + (atkCmd.bonus||0))){
+      consumeHandCard("enemy", atkIdx);
+      var hits = atkCmd.hits || 1;
+      for(var h = 0; h < hits; h++){
+        resolveAttack(attacker, "gloria", atkCmd.bonus || 0);
+        if(checkEnd()) return true;
+        if(h < hits - 1) await wait(650);
+      }
+      render();
+      return true;
+    }
+    if(foes2.length){
+      var bonus = atkCmd.bonus || 0;
+      var killable = foes2.filter(function(t){
+        return !t.dodgeReady && !t.reflectReady &&
+          Math.max(1, effAtk(attacker) + bonus - effDef(t)) >= t.hp;
+      });
+      var target2 = killable.length
+        ? killable.sort(function(a,b){ return effAtk(b) - effAtk(a); })[0]
+        : foes2.slice().sort(function(a,b){
+            var pa = (a.dodgeReady || a.reflectReady) ? -100 : 0;
+            var pb = (b.dodgeReady || b.reflectReady) ? -100 : 0;
+            return (pb + effAtk(b)) - (pa + effAtk(a));
+          })[0];
+      var retal = target2.thorns || 0; /* sem revide automático: só a guarda revida */
+      var wouldDie = retal >= attacker.hp;
+      var kills = Math.max(1, effAtk(attacker) + bonus - effDef(target2)) >= target2.hp;
+      if(!(wouldDie && !kills && defOf(attacker).cost >= 6)){
+        consumeHandCard("enemy", atkIdx);
+        var hits2 = atkCmd.hits || 1;
+        for(var h2 = 0; h2 < hits2; h2++){
+          if(attacker.hp <= 0 || sideOf(attacker) !== "enemy") break;
+          var cur = fieldChars("player");
+          if(!cur.length){ resolveAttack(attacker, "gloria", bonus); }
+          else {
+            var t = cur.indexOf(target2) >= 0 && target2.hp > 0 ? target2
+              : cur.slice().sort(function(a,b){ return a.hp - b.hp; })[0];
+            resolveAttack(attacker, t, bonus);
+          }
+          if(checkEnd()) return true;
+          if(h2 < hits2 - 1) await wait(650);
+        }
+        render();
+        return true;
+      }
+    }
+  }
+
+  /* apoio: cura quem está mal, escudo/contra/inspirar se sobrar fé */
+  var healIdx = aiHandIdx(function(d){ return d.kind === "heal" && d.cost <= G.enemy.fe; });
+  if(healIdx >= 0){
+    var hurt = fieldChars("enemy").filter(function(c){ return c.hp <= effMaxHp(c) - 5; })
+      .sort(function(a,b){ return a.hp - b.hp; })[0];
+    if(hurt){
+      consumeHandCard("enemy", healIdx);
+      logMsg("O oponente comandou <b>Cura dos Deuses</b> em " + esc(defOf(hurt).name) + ".");
+      healChar(hurt, 6);
+      render();
+      return true;
+    }
+  }
+  var supIdx = aiHandIdx(function(d){
+    return (d.kind === "inspire" || d.kind === "defense" || d.kind === "counter") && d.cost <= G.enemy.fe;
+  });
+  if(supIdx >= 0 && Math.random() < 0.8){
+    var sup = defOf(hand[supIdx]);
+    consumeHandCard("enemy", supIdx);
+    if(sup.kind === "inspire"){
+      fieldChars("enemy").forEach(function(t){
+        t.atkBonus += 1;
+        t.cmdMarks.inspirar = (t.cmdMarks.inspirar || 0) + 1;
+      });
+      drawCards("enemy", 1);
+      logMsg("O oponente <b>inspirou as tropas</b>: +1 de ATQ para todos.");
+    } else {
+      var who = fieldChars("enemy").sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
+      if(sup.kind === "defense"){
+        who.defBonus += 2;
+        who.cmdMarks.escudo = (who.cmdMarks.escudo || 0) + 1;
+        logMsg("<b>" + esc(defOf(who).name) + "</b> levantou o escudo: +2 de DEF.");
+      }
+      else { who.thorns = Math.max(who.thorns, 4); logMsg("<b>" + esc(defOf(who).name) + "</b> está de guarda para contra-atacar."); }
+    }
+    render();
+    return true;
+  }
+  return false;
+}
+
+/* ================= CAMPANHA ================= */
+function renderPartyPicker(){
+  $("#party-grid").innerHTML = PARTY_CHOICES.map(function(id){
+    var inst = makeCard(id);
+    return cardHTML(inst, {button:true, action:"pick-party", defId:id,
+      selected: partyPicked.indexOf(id) >= 0});
+  }).join("");
+  document.querySelectorAll("#party-grid .card").forEach(function(el){
+    if(partyPicked.indexOf(el.getAttribute("data-def")) >= 0) el.classList.add("picked");
+  });
+  $("#party-hint").innerHTML = "Grupo escolhido: <b>" + partyPicked.length + " de 3</b>" +
+    (partyPicked.length === 3 ? " — " + partyPicked.map(function(id){ return ALL_DEFS[id].name; }).join(", ") + "." : ". Toque nos personagens para montar o grupo.");
+  $("#btn-start-campaign").disabled = partyPicked.length !== 3;
+}
+function startCampaign(){
+  campaign = {
+    party: partyPicked.map(function(id){ var c = makeCard(id); c.hp = c.hp; return c; }),
+    layer: 1, visited: ["entrada"], battlesWon: 0, bonusFe: 0, currentNode: null
+  };
+  $("#campaign-setup").hidden = true;
+  $("#campaign-map").hidden = false;
+  renderMap();
+  showScreen("screen-campaign");
+}
+function partyStatusHTML(){
+  return campaign.party.map(function(c){
+    var d = defOf(c);
+    return '<span class="party-chip' + (c.fallen ? " fallen" : "") + '">' + esc(d.name) +
+      ' · <span class="hp">' + Math.max(0, c.hp) + "/" + (d.hp + c.hpBonus) + ' vida</span>' +
+      (c.atkBonus ? " · +" + c.atkBonus + " ATQ" : "") +
+      (c.defBonus ? " · +" + c.defBonus + " DEF" : "") +
+      (c.fallen ? " · caído" : "") + '</span>';
+  }).join("");
+}
+function renderMap(){
+  $("#party-status").innerHTML = partyStatusHTML();
+  $("#map-wrap").innerHTML = NODES.map(function(layer, li){
+    return '<div class="map-layer">' + layer.map(function(node){
+      var done = campaign.visited.indexOf(node.id) >= 0;
+      var available = li === campaign.layer && !done;
+      var cls = "node" + (node.kind === "boss" ? " boss" : "") +
+        (done ? " done" : available ? " available" : " locked");
+      return '<button type="button" class="' + cls + '"' +
+        (available ? ' data-action="enter-node" data-node="' + node.id + '"' : " disabled") + '>' +
+        '<span class="node-tag">' + esc(node.tag) + (done ? " · vencida" : "") + '</span>' +
+        '<b>' + esc(node.name) + '</b><span>' + esc(node.desc) + '</span></button>';
+    }).join("") + '</div>';
+  }).join("");
+}
+function findNode(id){
+  for(var li = 0; li < NODES.length; li++)
+    for(var i = 0; i < NODES[li].length; i++)
+      if(NODES[li][i].id === id) return {node: NODES[li][i], layer: li};
+  return null;
+}
+function enterNode(id){
+  var found = findNode(id);
+  if(!found) return;
+  var node = found.node;
+  campaign.currentNode = node;
+  if(node.kind === "rest"){
+    campaign.party.forEach(function(c){
+      if(c.fallen){ c.fallen = false; c.hp = Math.ceil((defOf(c).hp + c.hpBonus) / 2); }
+      else c.hp = Math.min(defOf(c).hp + c.hpBonus, c.hp + 8);
+    });
+    campaign.visited.push(node.id);
+    campaign.layer = found.layer + 1;
+    $("#map-hint").innerHTML = "O grupo descansou no <b>Santuário de Apolo</b>: todos curaram 8 de vida e quem estava caído se levantou. Escolha a próxima sala.";
+    renderMap();
+    return;
+  }
+  startCampaignBattle(node);
+}
+function startCampaignBattle(node){
+  var deck = shuffle(commandDeckCards(true).concat(scenarioCards(3, 2)));
+  var partyField = [null, null, null];
+  campaign.party.forEach(function(c, i){
+    c.stunned = 0; c.thorns = 0; c.abilityUsed = false;
+    c.dodgeReady = false; c.reflectReady = false; c.sacrificeReady = false;
+    c.reviveReady = false; c.deathDefReady = false; c.deathDragReady = false;
+    c.scalingReady = false; c.scalingCount = 0; c.auraOn = false; c.tickOn = false;
+    c.destroyed = false; c.abilityUsedBattle = false; c.monsterTurns = 0;
+    if(!c.fallen && c.hp > 0) partyField[i] = c;
+  });
+  var enemyField = [null, null, null];
+  node.enemies.forEach(function(id, i){ enemyField[i] = makeCard(id); });
+  G = {
+    mode:"campaign", turn:"player", round:1, busy:false, over:false, swapped:false,
+    player:{gloria:0, maxGloria:0, fe:5 + campaign.bonusFe, maxFe:5 + campaign.bonusFe,
+      deck:deck, hand:[], field:partyField, discard:[], submundo:[]},
+    enemy:{gloria:0, maxGloria:0, fe:0, maxFe:0, deck:[], hand:[], field:enemyField, discard:[], submundo:[]},
+    enemyName: node.name, enemySub: node.kind === "boss" ? "Chefão final" : "Monstros da sala",
+    scenario:null, selectedHand:null, pending:null, log:[], bossTurns:0,
+    hint:""
+  };
+  chronicleSeen = 0;
+  drawCards("player", 5);
+  ensurePlayableHand("player");
+  /* cenário da sala já entra ativo */
+  if(node.scenario){
+    var scen = makeCard(node.scenario);
+    G.scenario = scen;
+    ["player","enemy"].forEach(function(s){
+      fieldChars(s).forEach(function(inst){
+        if(defOf(inst).aff === defOf(scen).aff) inst.hp = Math.min(effMaxHp(inst), inst.hp + 3);
+      });
+    });
+  }
+  logMsg("O grupo entrou em <b>" + esc(node.name) + "</b>. " + esc(node.desc));
+  if(G.scenario) logMsg("Cenário da sala: <b>" + esc(defOf(G.scenario).name) + "</b> — " + esc(defOf(G.scenario).desc));
+  hint("Seu turno! Comande o grupo com as cartas de <b>Comando</b>. Os monstros mostram quem pretendem atacar.");
+  $("#board-title").textContent = "Campanha — " + node.name;
+  audioStartGame(node.scenario || null);
+  showScreen("screen-board");
+  render();
+}
+async function monsterTurn(){
+  var myG = G;
+  await wait(800);
+  if(G !== myG || G.over) return;
+  var monsters = fieldChars("enemy").slice();
+  for(var i = 0; i < monsters.length; i++){
+    var m = monsters[i];
+    if(m.hp <= 0 || m.destroyed || sideOf(m) !== "enemy") continue;
+    if(m.stunned > 0){
+      logMsg("<b>" + esc(defOf(m).name) + "</b> está atordoado e não age.");
+      render();
+      await wait(650);
+      if(G !== myG || G.over) return;
+      m.monsterTurns++;
+      continue;
+    }
+    var alive = fieldChars("player");
+    if(!alive.length) break;
+    if(monsterWillUseAbility(m)){
+      var kind = defOf(m).ability.kind;
+      var target = null;
+      if(ABILITY_TARGET[kind]){
+        if(kind === "buffOneAtk")
+          target = fieldChars("enemy").slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+        else if(kind === "destroyOne" || kind === "stealChar")
+          target = alive.slice().sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
+        else if(kind === "petrify"){
+          var weak = alive.filter(function(t){ return t.hp <= 5 && !t.dodgeReady && !t.reflectReady; });
+          target = weak.length ? weak[0]
+            : alive.slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+        } else if(kind === "stunOne")
+          target = alive.slice().sort(function(a,b){ return effAtk(b) - effAtk(a); })[0];
+        else
+          target = alive.slice().sort(function(a,b){ return a.hp - b.hp; })[0];
+      }
+      resolveAbility(m, target);
+    } else {
+      var prey = alive.slice().sort(function(a,b){ return a.hp - b.hp; })[0];
+      resolveAttack(m, prey, 0);
+    }
+    m.monsterTurns++;
+    render();
+    if(checkEnd()) return;
+    await wait(850);
+    if(G !== myG || G.over) return;
+  }
+  endEnemyTurn();
+}
+function campaignBattleWon(){
+  G.over = true;
+  sfxVictory();
+  campaign.battlesWon++;
+  var node = campaign.currentNode;
+  campaign.visited.push(node.id);
+  /* tira o buff de cenário da vida persistente do grupo */
+  campaign.party.forEach(function(c){
+    if(!c.fallen) c.hp = Math.min(defOf(c).hp + c.hpBonus, Math.max(1, c.hp - (isBuffed(c) ? 3 : 0)));
+    c.stunned = 0; c.thorns = 0;
+    c.dodgeReady = false; c.reflectReady = false; c.sacrificeReady = false;
+    c.reviveReady = false; c.scalingReady = false; c.auraOn = false; c.tickOn = false;
+    c.destroyed = false;
+  });
+  render();
+  if(node.kind === "boss"){
+    var alive = campaign.party.filter(function(c){ return !c.fallen; }).length;
+    $("#end-title").textContent = "Cronos caiu!";
+    $("#end-text").textContent = "O grupo atravessou o labirinto, venceu " + campaign.battlesWon +
+      " batalhas e derrotou o Titã do Tempo com " + alive + " de 3 heróis de pé. A saída se abre e o sol de Apolo recebe vocês.";
+    $("#end-actions").innerHTML =
+      '<button class="btn" data-action="open-campaign">Nova campanha</button>' +
+      '<button class="btn secondary" data-action="back-menu">Voltar ao menu</button>';
+    $("#overlay-end").classList.add("open");
+    return;
+  }
+  showRewards(node);
+}
+function campaignBattleLost(){
+  G.over = true;
+  sfxDefeat();
+  render();
+  $("#end-title").textContent = "O grupo caiu no labirinto…";
+  $("#end-text").textContent = "Os monstros de " + campaign.currentNode.name +
+    " venceram desta vez. Na próxima descida, guardem comandos de cura e escolham salas cujo cenário bufa o grupo de vocês.";
+  $("#end-actions").innerHTML =
+    '<button class="btn" data-action="open-campaign">Tentar de novo</button>' +
+    '<button class="btn secondary" data-action="back-menu">Voltar ao menu</button>';
+  $("#overlay-end").classList.add("open");
+}
+function showRewards(node){
+  var pool = [
+    {id:"cura", name:"Fonte da Juventude", desc:"Todos os heróis de pé curam 7 de vida.",
+     apply:function(){ campaign.party.forEach(function(c){ if(!c.fallen) c.hp = Math.min(defOf(c).hp + c.hpBonus, c.hp + 7); }); }},
+    {id:"ares", name:"Bênção de Ares", desc:"Todos os heróis ganham +1 de ATQ permanente.",
+     apply:function(){ campaign.party.forEach(function(c){ c.atkBonus += 1; }); }},
+    {id:"atena", name:"Bênção de Atena", desc:"Todos os heróis ganham +1 de DEF permanente.",
+     apply:function(){ campaign.party.forEach(function(c){ c.defBonus += 1; }); }},
+    {id:"demeter", name:"Bênção de Deméter", desc:"Todos os heróis ganham +4 de vida máxima e curam 4.",
+     apply:function(){ campaign.party.forEach(function(c){ c.hpBonus += 4; if(!c.fallen) c.hp += 4; }); }},
+    {id:"hermes", name:"Sandálias de Hermes", desc:"O grupo ganha +1 de Fé máxima em todas as próximas batalhas.",
+     apply:function(){ campaign.bonusFe += 1; }}
+  ];
+  if(campaign.party.some(function(c){ return c.fallen; })){
+    pool.push({id:"reviver", name:"Favor de Hades", desc:"Um herói caído volta à vida com metade da vida.",
+      apply:function(){
+        var c = campaign.party.filter(function(x){ return x.fallen; })[0];
+        if(c){ c.fallen = false; c.hp = Math.ceil((defOf(c).hp + c.hpBonus) / 2); }
+      }});
+  }
+  var choices = shuffle(pool.slice()).slice(0, 3);
+  $("#reward-text").innerHTML = "Vocês venceram em <b>" + esc(node.name) + "</b>. Escolham uma recompensa para o grupo:";
+  $("#reward-grid").innerHTML = choices.map(function(r, i){
+    return '<button type="button" class="reward" data-action="pick-reward" data-reward="' + i + '"><b>' +
+      esc(r.name) + '</b><span>' + esc(r.desc) + '</span></button>';
+  }).join("");
+  G.pendingRewards = choices;
+  $("#overlay-reward").classList.add("open");
+}
+function pickReward(i){
+  var r = G.pendingRewards[i];
+  if(r) r.apply();
+  $("#overlay-reward").classList.remove("open");
+  var found = findNode(campaign.currentNode.id);
+  campaign.layer = found.layer + 1;
+  $("#map-hint").innerHTML = "Recompensa escolhida: <b>" + esc(r.name) + "</b>. Escolha a próxima sala do labirinto.";
+  $("#campaign-setup").hidden = true;
+  $("#campaign-map").hidden = false;
+  G = null;
+  audioSetScenario(null);
+  renderMap();
+  showScreen("screen-campaign");
+}
+
+/* ================= COLEÇÃO E MENU ================= */
+function galleryDefs(){
+  return CHARACTERS.concat(CAMPAIGN_CHARS, COMMANDS, SCENARIOS);
+}
+function galleryTag(d){
+  var role = d.role ? (d.role === "tanque" ? "Tanque" : d.role === "atacante" ? "Atacante" : "Equilibrado") : "";
+  if(CAMPAIGN_CHARS.indexOf(d) >= 0) return "Só na campanha" + (role ? " · " + role : "");
+  if(d.type === "comando") return d.count + (d.count === 1 ? " cópia" : " cópias") + " no baralho";
+  if(d.type === "cenario") return "Muda o campo · 1 cópia no duelo";
+  return role + " · " + AFF[d.aff].label;
+}
+function renderCollection(){
+  var filters = [
+    ["todos","Todas"], ["personagem","Personagens"], ["comando","Comandos"], ["cenario","Cenários"],
+    ["Titã","Titãs"], ["Deus","Deuses"], ["Semideus","Semideuses"], ["Herói","Heróis"], ["Monstro","Monstros"]
+  ];
+  $("#collection-filters").innerHTML = filters.map(function(f){
+    return '<button type="button" class="filter-btn' + (collectionFilter === f[0] ? " on" : "") +
+      '" data-action="filter" data-filter="' + f[0] + '">' + f[1] + '</button>';
+  }).join("");
+  var q = collectionSearch.trim().toLowerCase();
+  var defs = galleryDefs();
+  var shown = defs.filter(function(d){
+    if(collectionFilter !== "todos"){
+      if(["personagem","comando","cenario"].indexOf(collectionFilter) >= 0){
+        if(d.type !== collectionFilter) return false;
+      } else if(d.tier !== collectionFilter) return false;
+    }
+    if(!q) return true;
+    var hay = [d.name, d.tier || "", d.type, d.role || "",
+      d.gender === "f" ? "fêmea femea" : d.gender === "m" ? "macho" : "",
+      d.aff ? AFF[d.aff].label : "",
+      d.ability ? d.ability.name + " " + d.ability.desc : "",
+      d.desc || "", d.flavor || ""].join(" ").toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+  $("#gallery-count").textContent = "Mostrando " + shown.length + " de " + defs.length + " cartas — " +
+    (CHARACTERS.length + CAMPAIGN_CHARS.length) + " personagens (" + CHARACTERS.length +
+    " do duelo e " + CAMPAIGN_CHARS.length + " só da campanha), " +
+    COMMANDS.length + " comandos e " + SCENARIOS.length + " cenários.";
+  $("#collection-grid").innerHTML = shown.length ? shown.map(function(d){
+    return '<div class="gallery-item">' +
+      cardHTML(makeCard(d.id), {button:true, action:"gallery-card", defId:d.id}) +
+      '<span class="gallery-tag">' + esc(galleryTag(d)) + '</span></div>';
+  }).join("") : '<p class="gallery-empty">Nenhuma carta encontrada com esse filtro ou busca.<br>Tente outro nome, afinidade ou limpe a busca.</p>';
+}
+function openCardDetail(defId, inst, side){
+  var d = ALL_DEFS[defId];
+  if(!d) return;
+  $("#card-detail-title").textContent = d.name;
+  var info = "";
+  /* Carta tocada no tabuleiro: mostra primeiro como ela está em campo
+     agora (dano, buffs e comandos ativos), depois os dados da galeria. */
+  if(inst && d.type === "personagem"){
+    var onCard = activeCommands(inst, side);
+    info += "<p><b>" + (side === "enemy" ? "Carta do oponente em campo agora" : "Sua carta em campo agora") +
+      ":</b> ATQ " + effAtk(inst) + " · DEF " + effDef(inst) +
+      " · Vida " + inst.hp + "/" + effMaxHp(inst) +
+      (isBuffed(inst) ? " (com o +3/+3 do cenário)" : "") +
+      (inst.stunned > 0 ? " · <b>atordoada</b> neste turno" : "") + ".</p>" +
+      (armedLabels(inst).length
+        ? "<p>Habilidade em campo: <b>" + armedLabels(inst).map(esc).join("; ") + "</b>.</p>"
+        : "") +
+      (onCard.length
+        ? "<p>Comando" + (onCard.length > 1 ? "s" : "") + " na carta: " + onCard.map(function(c){
+            return "<b>" + esc(ALL_DEFS[c.id].name) + "</b> (" + esc(c.detail) + ")";
+          }).join("; ") + ".</p>"
+        : "");
+  }
+  if(d.type === "personagem"){
+    var scen = SCENARIOS.filter(function(x){ return x.aff === d.aff; })[0];
+    info += "<p><b>" + esc(d.tier) + " " + esc(d.role || "") + " de " + esc(AFF[d.aff].label) + "</b> · " +
+      (d.gender === "f" ? "fêmea" : "macho") + " · custa <b>" + d.cost +
+      " de Fé</b> para invocar.</p>" +
+      "<p><b>ATQ " + d.atk + " · DEF " + d.def + " · Vida " + d.hp + "</b>" +
+      (d.fly ? " · <b>Voa</b>: pode atacar a Glória mesmo com defensores em campo." : "") + "</p>" +
+      "<p>Habilidade <b>" + esc(d.ability.name) + "</b>: " + esc(d.ability.desc) +
+      " Ela só começa a valer depois de jogar uma carta de Comando <b>Habilidade</b> sobre a carta (1× por turno), e dano de habilidade vai direto na vida, ignorando a DEF.</p>" +
+      (scen ? "<p>No cenário <b>" + esc(scen.name) + "</b>, ganha <b>+3 de ATQ e +3 de Vida</b> (vai para " +
+        (d.atk + 3) + " de ATQ e " + (d.hp + 3) + " de Vida).</p>" : "") +
+      "<p>" + (CAMPAIGN_CHARS.indexOf(d) >= 0
+        ? "Aparece <b>só na campanha</b>, como monstro das salas do labirinto."
+        : "Está nos baralhos do <b>duelo</b>" +
+          (PARTY_CHOICES.indexOf(d.id) >= 0 ? " e pode ser escolhido para o <b>grupo da campanha</b>." : ".")) + "</p>";
+  } else if(d.type === "comando"){
+    info += "<p><b>Carta de Comando</b> · custa <b>" + d.cost + " de Fé</b>.</p>" +
+      "<p>" + esc(d.desc) + "</p>" +
+      "<p>Cada baralho do duelo tem <b>" + d.count + (d.count === 1 ? " cópia" : " cópias") +
+      "</b> desta carta. Sem comando, personagem nenhum ataca nem usa habilidade.</p>";
+  } else {
+    var buffed = CHARACTERS.concat(CAMPAIGN_CHARS).filter(function(c){ return c.aff === d.aff; });
+    info += "<p><b>Carta de Cenário · " + esc(AFF[d.aff].label) + "</b> · custa <b>" + d.cost + " de Fé</b>.</p>" +
+      "<p>" + esc(d.desc) + " Vale para os dois lados do campo, e só um cenário fica ativo por vez — jogar outro troca o campo e o tabuleiro muda de visual.</p>" +
+      "<p>Quem fica mais forte aqui: <b>" + buffed.map(function(c){ return esc(c.name); }).join(", ") + "</b>.</p>" +
+      "<p>Cada baralho do duelo sorteia 4 dos 6 cenários, com <b>1 cópia de cada um</b> — o espaço das cópias duplicadas virou cartas de Ataque e Habilidade extras. Na campanha são 3 cenários sorteados, em 2 cópias.</p>";
+  }
+  if(d.flavor) info += '<p><i>“' + esc(d.flavor) + '”</i></p>';
+  $("#card-detail").innerHTML =
+    '<div class="detail-card">' + cardHTML(inst || makeCard(d.id), inst ? {live:true} : {}) + '</div>' +
+    '<div class="detail-info">' + info + '</div>';
+  $("#overlay-card").classList.add("open");
+}
+function renderComboExample(){
+  var poseidon = makeCard("poseidon");
+  var oceano = makeCard("oceano");
+  $("#combo-example").innerHTML =
+    '<div style="width:196px;max-width:100%">' + cardHTML(poseidon, {eager:true}) + '</div>' +
+    '<div class="plus">+</div>' +
+    '<div style="width:196px;max-width:100%">' + cardHTML(oceano, {eager:true}) + '</div>' +
+    '<div class="plus">=</div>' +
+    '<div class="result">Poseidon com <span class="buff">' + (ALL_DEFS.poseidon.atk + 3) + ' de ATQ e ' + (ALL_DEFS.poseidon.hp + 3) + ' de Vida</span> enquanto o campo for o Oceano. Se o oponente trocar para o Monte Etna, o buff some — e quem é do Fogo fica forte.</div>';
+}
+
+/* ================= EVENTOS ================= */
+document.addEventListener("click", function(ev){
+  var el = ev.target.closest("[data-action]");
+  if(!el) return;
+  var action = el.getAttribute("data-action");
+  /* qualquer toque reacorda o áudio se o navegador o tiver suspenso */
+  if(action !== "toggle-sound" && SOUND.on && SOUND.playing && SOUND.ctx &&
+     SOUND.ctx.state === "suspended") SOUND.ctx.resume();
+  switch(action){
+    case "toggle-sound":
+      toggleSound();
+      break;
+    case "start-duel":
+      $("#overlay-end").classList.remove("open");
+      $("#overlay-submundo").classList.remove("open");
+      startDuel();
+      break;
+    case "open-campaign":
+      $("#overlay-end").classList.remove("open");
+      $("#overlay-submundo").classList.remove("open");
+      G = null;
+      audioSetScenario(null);
+      $("#campaign-setup").hidden = false;
+      $("#campaign-map").hidden = true;
+      renderPartyPicker();
+      showScreen("screen-campaign");
+      break;
+    case "pick-party": {
+      var id = el.getAttribute("data-def");
+      var at = partyPicked.indexOf(id);
+      if(at >= 0) partyPicked.splice(at, 1);
+      else if(partyPicked.length < 3) partyPicked.push(id);
+      renderPartyPicker();
+      break;
+    }
+    case "start-campaign":
+      if(partyPicked.length === 3) startCampaign();
+      break;
+    case "enter-node":
+      enterNode(el.getAttribute("data-node"));
+      break;
+    case "pick-reward":
+      pickReward(parseInt(el.getAttribute("data-reward"), 10));
+      break;
+    case "open-collection":
+      collectionReturn = el.getAttribute("data-from") === "board" && G ? "board" : "menu";
+      $("#collection-back").textContent = collectionReturn === "board" ? "Voltar à partida" : "Voltar ao menu";
+      renderCollection();
+      showScreen("screen-collection");
+      break;
+    case "back-collection":
+      if(collectionReturn === "board" && G){
+        showScreen("screen-board");
+        render();
+      } else {
+        G = null;
+        audioStopGame();
+        showScreen("screen-menu");
+      }
+      break;
+    case "gallery-card":
+      openCardDetail(el.getAttribute("data-def"));
+      break;
+    case "close-card":
+      $("#overlay-card").classList.remove("open");
+      break;
+    case "open-chronicle":
+      $("#overlay-chronicle").classList.add("open");
+      if(G) chronicleSeen = G.logSeq || 0;
+      updateChronicleBadge();
+      break;
+    case "close-chronicle":
+      $("#overlay-chronicle").classList.remove("open");
+      break;
+    case "open-submundo":
+      updateSubmundoPanel();
+      $("#overlay-submundo").classList.add("open");
+      break;
+    case "close-submundo":
+      $("#overlay-submundo").classList.remove("open");
+      break;
+    case "filter":
+      collectionFilter = el.getAttribute("data-filter");
+      renderCollection();
+      break;
+    case "open-help":
+      $("#overlay-help").classList.add("open");
+      break;
+    case "close-help":
+      $("#overlay-help").classList.remove("open");
+      break;
+    case "back-menu":
+      $("#overlay-end").classList.remove("open");
+      $("#overlay-submundo").classList.remove("open");
+      G = null;
+      audioStopGame();
+      showScreen("screen-menu");
+      break;
+    case "quit-board":
+      $("#overlay-submundo").classList.remove("open");
+      if(G && G.mode === "campaign" && campaign && !G.over){
+        /* abandona a batalha: volta ao mapa sem avançar */
+        campaign.party.forEach(function(c){
+          if(!c.fallen) c.hp = Math.min(defOf(c).hp + c.hpBonus, Math.max(1, c.hp - (isBuffed(c) ? 3 : 0)));
+        });
+        G = null;
+        $("#campaign-setup").hidden = true;
+        $("#campaign-map").hidden = false;
+        audioSetScenario(null);
+        renderMap();
+        showScreen("screen-campaign");
+      } else {
+        G = null;
+        audioStopGame();
+        showScreen("screen-menu");
+      }
+      break;
+    case "hand-card":
+      onHandCard(parseInt(el.getAttribute("data-hand"), 10));
+      break;
+    case "field-card":
+      onFieldCard(el.getAttribute("data-side"), parseInt(el.getAttribute("data-slot"), 10));
+      break;
+    case "submundo-card":
+      openCardDetail(el.getAttribute("data-def"));
+      break;
+    case "submundo-pick": {
+      if(!G || !G.pending || G.pending.type !== "ability-submundo") break;
+      var pickUid = parseInt(el.getAttribute("data-uid"), 10);
+      var picked = (G.player.submundo || []).filter(function(c){ return c.uid === pickUid; })[0];
+      if(!picked) break;
+      $("#overlay-submundo").classList.remove("open");
+      var pendSub = G.pending;
+      clearSelection();
+      if(pendSub.handIdx !== null && pendSub.handIdx !== undefined) consumeHandCard("player", pendSub.handIdx);
+      resolveAbility(pendSub.caster, picked);
+      if(checkEnd()) break;
+      hint(defaultHint());
+      render();
+      break;
+    }
+    case "scenario-card":
+      if(G && G.scenario) openCardDetail(defOf(G.scenario).id);
+      break;
+    case "summon-slot":
+      doSummon(parseInt(el.getAttribute("data-slot"), 10));
+      break;
+    case "summon-auto":
+      doSummon(undefined);
+      break;
+    case "play-scenario":
+      doPlayScenario();
+      break;
+    case "play-inspire":
+      doPlayInspire();
+      break;
+    case "swap-card":
+      doSwapCard();
+      break;
+    case "cancel":
+      $("#overlay-submundo").classList.remove("open");
+      if(G){ clearSelection(); hint(defaultHint()); render(); }
+      break;
+    case "attack-gloria":
+      onAttackGloria();
+      break;
+    case "end-turn":
+      endPlayerTurn();
+      break;
+  }
+});
+document.addEventListener("keydown", function(ev){
+  if(ev.key === "Escape"){
+    var cardWasOpen = $("#overlay-card").classList.contains("open");
+    var submundoWasOpen = $("#overlay-submundo").classList.contains("open");
+    $("#overlay-help").classList.remove("open");
+    $("#overlay-chronicle").classList.remove("open");
+    $("#overlay-submundo").classList.remove("open");
+    $("#overlay-card").classList.remove("open");
+    /* Fechar o detalhe da carta ou o painel do Submundo não cancela o
+       ataque/comando já escolhido (o Hades pode reabrir pelo botão) */
+    if(!cardWasOpen && !submundoWasOpen && G && G.turn === "player" && !G.busy){ clearSelection(); hint(defaultHint()); render(); }
+  }
+  if((ev.key === "Enter" || ev.key === " ") && ev.target.getAttribute){
+    var a = ev.target.getAttribute("data-action");
+    if(a === "attack-gloria" || a === "summon-slot"){
+      ev.preventDefault();
+      ev.target.click();
+    }
+  }
+});
+["overlay-help","overlay-chronicle","overlay-submundo","overlay-card"].forEach(function(id){
+  document.getElementById(id).addEventListener("click", function(ev){
+    if(ev.target === this) this.classList.remove("open");
+  });
+});
+$("#gallery-search").addEventListener("input", function(){
+  collectionSearch = this.value;
+  renderCollection();
+});
+
+/* ================= INÍCIO ================= */
+syncSoundButtons();
+renderComboExample();
+renderPartyPicker();
