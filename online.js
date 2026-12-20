@@ -6,8 +6,13 @@
    continua de onde parou. */
 var ONLINE = {
   active: false, code: null, token: null, version: 0, status: null,
-  pollTimer: null, sending: false, lastLogSeq: 0, overShown: false
+  pollTimer: null, sending: false, lastLogSeq: 0, overShown: false,
+  lastData: null
 };
+function onlineGalleryOpen(){
+  var el = document.getElementById("screen-collection");
+  return !!(el && el.classList.contains("active"));
+}
 
 function onlineSaveSession(){
   try { localStorage.setItem("panteao-online", JSON.stringify({code: ONLINE.code, token: ONLINE.token})); } catch(e){}
@@ -139,12 +144,16 @@ async function onlinePoll(){
   } catch(e){ /* sem internet por um instante: o próximo poll tenta de novo */ }
 }
 function onlineApply(data){
+  ONLINE.lastData = data;
   var changed = data.version !== ONLINE.version || data.status !== ONLINE.status;
   /* Poll sem novidade: não re-renderiza nem troca de tela. Re-desenhar o
      tabuleiro a cada 1,5s fazia a página pular/rolar sozinha e ainda
-     apagava a carta selecionada na mão. */
+     apagava a carta selecionada na mão. Com a galeria aberta, poll sem
+     novidade também não faz nada — era ele que jogava a tela de volta
+     pro tabuleiro e a galeria "fechava sozinha" ao rolar. */
   if(!changed && data.status !== "waiting" && G &&
-     document.getElementById("screen-board").classList.contains("active")) return;
+     (document.getElementById("screen-board").classList.contains("active") ||
+      onlineGalleryOpen())) return;
   ONLINE.version = data.version;
   ONLINE.status = data.status;
   if(data.status === "waiting"){
@@ -178,14 +187,21 @@ function onlineApply(data){
       "</span>" +
       (G.over ? "" : '<button class="btn secondary" data-action="online-resign">Desistir</button>');
   }
-  showScreen("screen-board");
+  /* Galeria aberta durante a partida: atualiza o estado e o tabuleiro
+     escondido, mas NÃO troca de tela. Ao voltar, a partida está no
+     ponto atual. O fim de partida também espera o retorno. */
+  var inGallery = onlineGalleryOpen();
+  if(!inGallery) showScreen("screen-board");
   render();
   if(changed && G.logSeq !== ONLINE.lastLogSeq){
     if(ONLINE.lastLogSeq && !G.over) sfxCard(false);
     ONLINE.lastLogSeq = G.logSeq;
   }
-  audioSetScenario(G.scenario ? G.scenario.defId : null);
-  if(G.over && !ONLINE.overShown){
+  /* som da partida online: começa aqui (e o primeiro toque libera o
+     áudio), sem precisar ligar/desligar o botão */
+  if(SOUND.on && !SOUND.playing) audioStartGame(G.scenario ? G.scenario.defId : null);
+  else audioSetScenario(G.scenario ? G.scenario.defId : null);
+  if(G.over && !ONLINE.overShown && !inGallery){
     ONLINE.overShown = true;
     if(data.winner === "you") sfxVictory(); else sfxDefeat();
     document.getElementById("end-title").textContent =
@@ -285,8 +301,15 @@ document.addEventListener("click", function(ev){
   }
   if(!ONLINE.active) return;
 
+  if(action === "back-collection"){
+    /* deixa o handler normal voltar pra partida e depois reaplica o
+       estado (fim de partida esperando, turno atualizado) */
+    setTimeout(onlineAfterReturnToBoard, 0);
+    return;
+  }
   var boardActions = ["hand-card","field-card","summon-slot","summon-auto",
-    "play-scenario","play-inspire","swap-card","cancel","attack-gloria",
+    "play-scenario","play-inspire","play-ressurreicao","sacrifice-confirm",
+    "swap-card","cancel","attack-gloria",
     "end-turn","submundo-pick","quit-board","start-duel","back-menu",
     "online-resign","online-rematch"];
   if(boardActions.indexOf(action) < 0) return; /* ajuda, galeria, som etc. seguem normais */
@@ -339,6 +362,35 @@ document.addEventListener("click", function(ev){
     if(action === "field-card") onFieldCard(el.getAttribute("data-side"), parseInt(el.getAttribute("data-slot"), 10));
     return;
   }
+  if(action === "sacrifice-confirm"){
+    if(G.pending && G.pending.type === "sacrifice"){
+      var sacUid = onlineHandUid(G.pending.handIdx);
+      var sacSlot = G.pending.slot;
+      clearSelection();
+      if(sacUid !== null) onlineSend({type: "sacrificeSummon", handUid: sacUid, slot: sacSlot});
+    }
+    return;
+  }
+  if(action === "play-ressurreicao"){
+    var ressInst = G.player.hand[G.selectedHand];
+    if(!ressInst) return;
+    var ressD = defOf(ressInst);
+    if(ressD.cost > G.player.fe){ hint("Fé insuficiente para <b>Ressurreição</b>."); render(); return; }
+    if(!ownSubmundoMonsters("player").length){
+      hint("<b>Ressurreição</b> não pode ser usada agora: nenhum monstro seu no Submundo. A carta não foi gasta.");
+      render(); return;
+    }
+    if(fieldChars("player").length >= 3){
+      hint("<b>Ressurreição</b> não pode ser usada agora: seu campo está cheio. A carta não foi gasta.");
+      render(); return;
+    }
+    G.pending = {type: "command-submundo", handUid: ressInst.uid, cmdId: ressD.id};
+    G.selectedHand = null;
+    hint("<b>Ressurreição</b>: escolha um monstro do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia.");
+    render();
+    document.getElementById("overlay-submundo").classList.add("open");
+    return;
+  }
   if(action === "end-turn"){ clearSelection(); onlineSend({type: "endTurn"}); return; }
   if(action === "summon-slot" || action === "summon-auto"){
     var uid1 = onlineHandUid(G.selectedHand);
@@ -377,6 +429,13 @@ document.addEventListener("click", function(ev){
         casterUid: G.pending.caster.uid,
         targetUid: parseInt(el.getAttribute("data-uid"), 10)});
       clearSelection();
+    } else if(G.pending && G.pending.type === "command-submundo"){
+      /* Ressurreição: só monstro do próprio Submundo (o servidor confere) */
+      if(el.getAttribute("data-side") === "enemy") return;
+      document.getElementById("overlay-submundo").classList.remove("open");
+      onlineSend({type: "revive", handUid: G.pending.handUid,
+        targetUid: parseInt(el.getAttribute("data-uid"), 10)});
+      clearSelection();
     }
     return;
   }
@@ -400,11 +459,28 @@ document.addEventListener("click", function(ev){
       clearSelection();
       return;
     }
+    /* sacrificando: personagem escolhido na mão + toque numa carta
+       sua em campo arma a troca; confirma no botão da barra de ação */
+    if(side === "player" && G.selectedHand !== null && !G.pending &&
+       defOf(G.player.hand[G.selectedHand]).type === "personagem"){
+      var newD = defOf(G.player.hand[G.selectedHand]);
+      if(newD.cost > G.player.fe){
+        hint("Fé insuficiente para invocar <b>" + esc(newD.name) + "</b> (" + newD.cost + " Fé).");
+        render(); return;
+      }
+      G.pending = {type: "sacrifice", handIdx: G.selectedHand, slot: slot};
+      G.selectedHand = null;
+      hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> (vai para o seu Submundo) para invocar <b>" +
+        esc(newD.name) + "</b> no lugar dela, pagando só os " + newD.cost +
+        " de Fé da carta nova? Confirme no botão abaixo ou cancele.");
+      render();
+      return;
+    }
     /* escolhendo quem recebe o comando */
     if(side === "player" && G.selectedHand !== null && !G.pending){
       var handInst = G.player.hand[G.selectedHand];
       var cmd = defOf(handInst);
-      if(cmd.type === "comando" && cmd.kind !== "inspire"){
+      if(cmd.type === "comando" && cmd.kind !== "inspire" && cmd.kind !== "reviveMonster"){
         if(cmd.cost > G.player.fe){ hint("Fé insuficiente para <b>" + esc(cmd.name) + "</b>."); render(); return; }
         if(inst.stunned > 0 && (cmd.kind === "attack" || cmd.kind === "ability")){
           hint("<b>" + esc(defOf(inst).name) + "</b> está atordoado e não age neste turno. Escolha outro personagem.");
@@ -443,7 +519,7 @@ document.addEventListener("click", function(ev){
             render();
           } else if(abKind === "reviveSubmundo"){
             G.pending = {type: "ability-submundo", caster: inst, handUid: handUid, cmdId: cmd.id};
-            hint("<b>Senhor do Submundo</b>: escolha uma carta do <b>Seu Submundo</b> para trazer ela de volta ao campo.");
+            hint("<b>Senhor do Submundo</b>: escolha uma carta de <b>qualquer Submundo</b> — o seu ou o do oponente — para trazer ela de volta ao seu campo.");
             render();
             document.getElementById("overlay-submundo").classList.add("open");
           } else {
@@ -463,6 +539,14 @@ document.addEventListener("click", function(ev){
   }
 }, true);
 
+function onlineAfterReturnToBoard(){
+  if(ONLINE.active && ONLINE.lastData){
+    /* força reaplicar o último estado: mostra o fim de partida que
+       ficou esperando enquanto a galeria estava aberta */
+    ONLINE.version = -1;
+    onlineApply(ONLINE.lastData);
+  }
+}
 function onlineRefreshMenu(){
   var saved = onlineSavedSession();
   var btn = document.getElementById("online-reconnect-btn");

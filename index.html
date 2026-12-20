@@ -859,11 +859,25 @@ button.card{cursor:pointer}
   .deck-info{font-size:.66rem; gap:7px; margin-left:auto}
   /* campos: cartas menores, arte em paisagem */
   .field{gap:5px; margin:6px 0}
-  .slot{min-height:0; height:140px; font-size:.62rem; padding:4px; border-radius:12px}
-  .field .card{min-height:0; height:140px; padding:6px 6px 7px; gap:3px; border-width:2px; border-radius:12px}
-  .field .card .ctype{flex-wrap:nowrap; white-space:nowrap; overflow:hidden}
-  .field .card .badges{flex-wrap:nowrap; overflow:hidden; min-height:.95rem}
-  .field .card .art{aspect-ratio:16/10; border-width:2px; border-radius:8px}
+  .slot{min-height:0; height:142px; font-size:.62rem; padding:4px; border-radius:12px}
+  .field .card{min-height:0; height:142px; padding:5px 6px 6px; gap:2px; border-width:2px; border-radius:12px; overflow:hidden}
+  /* estrela de Fé menor e dentro da moldura, sem vazar sobre o tipo */
+  .field .card .cost,.hand .card .cost{width:30px; height:30px; top:3px; right:3px}
+  .field .card .cost .cost-num,.hand .card .cost .cost-num{font-size:.72rem}
+  .field .card .cost .cost-fe,.hand .card .cost .cost-fe{font-size:.34rem}
+  .field .card .cname{padding-right:27px; line-height:1.05}
+  .field .card .ctype{flex-wrap:nowrap; white-space:nowrap; overflow:hidden;
+    padding-right:27px; font-size:.5rem; letter-spacing:.01em; gap:2px 4px; line-height:1.15}
+  .field .card .ctype svg{width:8px; height:8px}
+  .field .card .ctype-part{gap:2px}
+  .field .card .badges{flex-wrap:nowrap; overflow:hidden; min-height:.9rem; gap:2px}
+  .field .card .badge,.hand .card .badge{font-size:.5rem; padding:1px 5px;
+    min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  /* a arte encolhe pra caber: ATQ/DEF/vida nunca estouram pra fora */
+  .field .card .art{flex:1 1 auto; min-height:30px; aspect-ratio:auto; border-width:2px; border-radius:8px}
+  .field .card .stats,.hand .card .stats{gap:3px; flex:none}
+  .field .card .stat,.hand .card .stat{padding:2px 1px; gap:2px}
+  .field .card .stat svg,.hand .card .stat svg{width:11px; height:11px}
   .intent{font-size:.62rem; margin-top:2px; min-height:0}
   /* faixa do cenário/turno baixinha, na horizontal */
   .center-strip{flex-direction:row; align-items:center; gap:8px; padding:6px 8px; border-radius:10px}
@@ -891,20 +905,24 @@ button.card{cursor:pointer}
     display:flex; flex-wrap:nowrap; overflow-x:auto; gap:6px; margin-top:6px;
     padding:2px 2px 6px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
   .hand-side .hand::-webkit-scrollbar, .hand-zone > .hand::-webkit-scrollbar{display:none}
-  .hand .card{flex:0 0 88px; padding:5px 5px 6px; gap:3px; border-width:2px; border-radius:11px}
-  .hand .card .cname{min-height:0; font-size:.7rem}
-  .hand .card .cname.name-long{font-size:.64rem}
+  .hand .card{flex:0 0 90px; height:128px; padding:5px 5px 6px; gap:2px; border-width:2px; border-radius:11px; overflow:hidden}
+  .hand .card .cost{width:26px; height:26px}
+  .hand .card .cname{min-height:1.9em; font-size:.64rem; padding-right:23px; line-height:1.05;
+    overflow-wrap:anywhere}
+  .hand .card .cname.name-long{font-size:.56rem}
   .hand .card .cname.name-xlong,.hand .card .cname.name-xxlong,
-  .hand .card .cname.name-xxxlong{font-size:.58rem}
-  .field .card .cname{font-size:.78rem}
-  .field .card .cname.name-xlong,.field .card .cname.name-xxlong,
-  .field .card .cname.name-xxxlong{font-size:.64rem}
-  .field .card .stat,.hand .card .stat{font-size:.7rem}
+  .hand .card .cname.name-xxxlong{font-size:.5rem}
+  .field .card .cname{font-size:.76rem}
+  .field .card .cname.name-long{font-size:.7rem}
+  .field .card .cname.name-xlong{font-size:.62rem}
+  .field .card .cname.name-xxlong,.field .card .cname.name-xxxlong{font-size:.54rem}
+  .field .card .stat,.hand .card .stat{font-size:.68rem}
   .hand .card .ctype{display:none}
-  .hand .card .badges{flex-wrap:nowrap; overflow:hidden}
-  .hand .card .art{aspect-ratio:16/10; border-width:2px; border-radius:7px}
-  .hand .card .ability{font-size:.58rem; line-height:1.25; flex:none;
+  .hand .card .badges{flex-wrap:nowrap; overflow:hidden; min-height:.85rem; gap:2px}
+  .hand .card .art{flex:1 1 auto; min-height:26px; aspect-ratio:auto; border-width:2px; border-radius:7px}
+  .hand .card .ability{font-size:.56rem; line-height:1.22; flex:none; overflow-wrap:break-word;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .hand .card .ability b{font-size:.58rem}
   .hand-empty{padding:12px 8px; margin-top:6px; font-size:.74rem}
   /* barra de ação sempre à vista, sem empurrar a tela */
   .action-bar{margin-top:6px; padding:6px 8px; gap:6px; flex-wrap:nowrap;
@@ -913,6 +931,8 @@ button.card{cursor:pointer}
   .action-bar .hint{flex:1 1 auto; min-width:110px; font-size:.76rem; line-height:1.3;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
   .action-bar .btn{flex:none; min-height:36px; padding:6px 11px; font-size:.84rem}
+  .field .card .cmd-fan{right:4px; bottom:31px}
+  .field .card .cmd-mini{width:42px}
   .fx-banner{top:38%; padding:8px 18px 10px}
   .fx-banner .fx-banner-name{font-size:1.5rem}
 }
@@ -945,7 +965,7 @@ button.card{cursor:pointer}
         <div class="body">
           <span class="mode-tag">1 vs 1 · Contra a máquina</span>
           <h2>Duelo de Panteões</h2>
-          <p>Você e um panteão rival, cada um com seu baralho de 40 cartas, 3 espaços de personagem e 30 de Glória. Invoque, comande os ataques e brigue pelo cenário: quem zerar a Glória do outro vence.</p>
+          <p>Você e um panteão rival, cada um com seu baralho de 44 cartas, 3 espaços de personagem e 30 de Glória. Invoque, comande os ataques e brigue pelo cenário: quem zerar a Glória do outro vence.</p>
           <button class="btn" data-action="start-duel">Entrar no duelo</button>
         </div>
       </article>
@@ -1001,7 +1021,7 @@ button.card{cursor:pointer}
 
     <div class="panel">
       <h2>Começamos pela Grécia</h2>
-      <p>Esta primeira edição é só mitologia grega: 31 personagens, 8 comandos e 6 cenários. Se o jogo ficar bom, as próximas expansões entram uma de cada vez:</p>
+      <p>Esta primeira edição é só mitologia grega: 31 personagens, 9 comandos e 6 cenários. Se o jogo ficar bom, as próximas expansões entram uma de cada vez:</p>
       <div class="chips">
         <span class="chip">Mitologia Nórdica — Thor, Odin, Valhala</span>
         <span class="chip">Mitologia Egípcia — Rá, Anúbis, o Nilo</span>
@@ -1117,13 +1137,14 @@ button.card{cursor:pointer}
       <li><b>Objetivo do duelo:</b> zerar os 30 pontos de <b>Glória</b> do oponente. Na campanha, o grupo precisa atravessar o labirinto e derrotar Cronos.</li>
       <li><b>Fé</b> é o recurso para jogar cartas. Sua Fé máxima sobe 1 por turno (até 10) e recarrega no início do seu turno. Titãs e deuses custam caro — segure o campo com heróis e monstros até lá.</li>
       <li><b>Personagens</b> ocupam até 3 espaços do seu lado. Eles <b>não atacam sozinhos</b>: para atacar ou usar a habilidade, jogue uma <b>carta de Comando</b> sobre eles. No duelo, sua mão fica separada em dois lados: <b>Personagens</b> de um lado e <b>Cartas de ação</b> (ataque, defesa, habilidade e cenário) do outro.</li>
-      <li><b>Comandos:</b> Ataque, Ataque Poderoso, Fúria (ataca 2×), Habilidade, Escudo, Contra-ataque, Cura e Inspirar Tropas. Cada comando custa Fé além da carta. Comando que fica ativo no personagem aparece como uma <b>miniatura da carta de comando no canto inferior</b> dele, com o efeito escrito nela: o <b>Contra-ataque</b> fica de guarda e ativa quando o personagem é atacado (revida 4 de dano — sem ele, ninguém revida sozinho), <b>Escudo</b> e <b>Inspirar Tropas</b> são bônus permanentes, e enquanto você escolhe o alvo de um ataque ou habilidade a miniatura pulsa na carta de quem vai agir. Vale pros dois lados — dá pra ver a guarda do oponente antes de atacar.</li>
-      <li><b>Combate:</b> o dano é o ATQ do atacante menos a DEF do defensor (mínimo 1). <b>Não há revide automático</b>: uma carta só ataca com carta de Ataque e só revida se tiver um <b>Contra-ataque</b> de guarda ativo (revida 4 de dano). Enquanto houver personagens inimigos em campo, eles protegem a Glória — só dá para atacar direto com o campo vazio (ou voando, como o Pégaso e a Harpia).</li>
+      <li><b>Sacrificar para substituir:</b> com um personagem escolhido na mão, toque numa carta sua em campo para <b>sacrificar ela</b> (vai para o seu Submundo) e colocar a nova no lugar. O sacrifício é <b>grátis</b>: você paga só o custo de Fé da carta que entra. Serve para o campo cheio não travar a partida.</li>
+      <li><b>Comandos:</b> Ataque, Ataque Poderoso, Fúria (ataca 2×), Habilidade, Escudo, Contra-ataque, Cura, Inspirar Tropas e Ressurreição (traz um monstro do seu Submundo direto ao campo). Cada comando custa Fé além da carta. Comando que fica ativo no personagem aparece como uma <b>miniatura da carta de comando no canto inferior</b> dele, com o efeito escrito nela: o <b>Contra-ataque</b> fica de guarda e ativa quando o personagem é atacado (revida <b>uma única vez</b> com 4 de dano e sai de guarda — sem ele, ninguém revida sozinho), <b>Escudo</b> e <b>Inspirar Tropas</b> são bônus permanentes, e enquanto você escolhe o alvo de um ataque ou habilidade a miniatura pulsa na carta de quem vai agir. Vale pros dois lados — dá pra ver a guarda do oponente antes de atacar.</li>
+      <li><b>Combate:</b> o dano é o ATQ do atacante menos a DEF do defensor (mínimo 1). <b>Não há revide automático</b>: uma carta só ataca com carta de Ataque e só revida se tiver um <b>Contra-ataque</b> de guarda ativo (revida 4 de dano, uma única vez, e a guarda se desfaz). Enquanto houver personagens inimigos em campo, eles protegem a Glória — só dá para atacar direto com o campo vazio (ou voando, como o Pégaso e a Harpia).</li>
       <li><b>Habilidades:</b> nenhuma habilidade vale sozinha — ela só começa a valer <b>depois de usar uma carta de Comando Habilidade no personagem</b>, inclusive as contínuas (Atena, Poseidon, Apolo, Ártemis e Cronos) e as que ficam de prontidão (desvio do Aquiles, astúcia do Odisseu, sacrifício do Quíron, retorno da Hidra…). <b>Dano de habilidade vai direto na vida, ignorando a DEF.</b> Efeitos contínuos por rodada acontecem no fim do turno de quem controla a carta.</li>
-      <li><b>Submundo:</b> toda carta derrotada em batalha vai para o <b>monte do Submundo</b> do dono dela. O botão <b>Submundo</b> no topo do tabuleiro abre os dois montes para ver as cartas (toque numa para inspecionar) sem ocupar a tela da batalha. Hades, com <b>Senhor do Submundo</b>, traz uma carta de volta de lá para o campo — o painel abre sozinho para você escolher.</li>
+      <li><b>Submundo:</b> toda carta derrotada em batalha vai para o <b>monte do Submundo</b> do dono dela. O botão <b>Submundo</b> no topo do tabuleiro abre os dois montes para ver as cartas (toque numa para inspecionar) sem ocupar a tela da batalha. Hades, com <b>Senhor do Submundo</b>, traz uma carta de volta de <b>qualquer Submundo</b> — o dele ou o do oponente — para o campo; o painel abre sozinho para você escolher. Já a carta de comando <b>Ressurreição</b> (2 cópias por baralho) traz só um <b>monstro do seu próprio Submundo</b>, direto ao campo.</li>
       <li><b>Papéis e gênero:</b> cada personagem é <b>tanque</b>, <b>atacante</b> ou <b>equilibrado</b> dentro da classe dele — o selo na carta mostra o papel. O jogo também sabe o gênero de cada carta: a <b>Sereia</b> atordoa todos os inimigos machos e o <b>Sátiro Selvagem</b>, todas as inimigas fêmeas.</li>
-      <li><b>Cenário:</b> um por vez, no centro, valendo para os dois lados. Personagens com a mesma afinidade ganham <b>+3 ATQ e +3 Vida</b> — Poseidon no Oceano, Zeus na Tempestade do Olimpo, Hades no Submundo. Trocar o cenário tira o buff de quem perdeu a afinidade — e o tabuleiro muda junto: ondas no Oceano, relâmpagos na Tempestade do Olimpo, névoa no Submundo, brasas no Monte Etna… No duelo, cada baralho sorteia 4 dos 6 cenários, <b>1 cópia de cada um</b>; na campanha são 3 cenários sorteados, em 2 cópias.</li>
-      <li><b>Turno:</b> compre 2 cartas, invoque, comande, e encerre. Quem joga em segundo não sobe a Fé máxima nem compra essas 2 cartas no primeiro turno dele — os dois lados começam com a mesma Fé e a mesma mão. Os baralhos do duelo têm mais cartas de ação para a partida andar: são <b>8 Ataques e 6 Habilidades</b> em cada um, além de ataque poderoso, fúria e contra-ataque. Uma vez por turno você pode trocar uma carta da mão por outra do baralho. A habilidade de cada personagem só pode ser usada 1× por turno.</li>
+      <li><b>Cenário:</b> um por vez, no centro, valendo para os dois lados. Personagens com a mesma afinidade ganham <b>+3 ATQ e +3 Vida</b> — Poseidon no Oceano, Zeus na Tempestade do Olimpo, Hades no Submundo. Trocar o cenário tira o buff de quem perdeu a afinidade — e o tabuleiro muda junto: ondas no Oceano, relâmpagos na Tempestade do Olimpo, névoa no Submundo, brasas no Monte Etna… No duelo, os dois baralhos recebem o <b>mesmo conjunto de 4 dos 6 cenários</b>, 1 cópia de cada um; na campanha são 3 cenários sorteados, em 2 cópias.</li>
+      <li><b>Turno:</b> compre 2 cartas, invoque, comande, e encerre. Quem joga em segundo não sobe a Fé máxima nem compra essas 2 cartas no primeiro turno dele — os dois lados começam com a mesma Fé e a mesma mão. Os baralhos do duelo têm <b>44 cartas</b> — 14 personagens, 26 comandos e 4 cenários — com a <b>mesma composição de ações dos dois lados</b> (8 Ataques, 6 Habilidades, 2 Ressurreições, ataque poderoso, fúria, contra-ataque e apoio) e personagens divididos em pares de força parecida, distribuídos pelo baralho para nenhum lado ficar sem personagem. Uma vez por turno você pode trocar uma carta da mão por outra do baralho. A habilidade de cada personagem só pode ser usada 1× por turno.</li>
       <li><b>Ver a carta inteira:</b> no tabuleiro a carta fica resumida, sem o texto da habilidade. Toque numa carta em campo — sua ou do oponente — ou no cenário ativo para abrir ela <b>igual na galeria</b>, com a habilidade escrita e os valores atuais dela em campo. Isso não gasta ação nem cancela um ataque ou comando já escolhido: fechar volta pra batalha do ponto onde estava. (Com um ataque já escolhido, tocar no inimigo continua atacando; com um comando escolhido, tocar num personagem seu continua aplicando o comando.)</li>
       <li><b>Crônica, Submundo e Galeria:</b> os botões ao lado de Regras abrem o registro da batalha, os montes de cartas derrotadas e a galeria com todas as cartas do jogo, sem sair da partida.</li>
       <li><b>Som:</b> uma trilha épica baixa toca durante a partida — percussão de guerra marcada, cordas graves, coro masculino grave e metais e lira pontuando, clima de exército marchando. Ela muda de intensidade e de ambiência com o cenário: ondas no Oceano, chuva constante e cheia com trovões graves rolando ao fundo na Tempestade do Olimpo (só enquanto ela estiver ativa), no Submundo a marcha some e entra, bem baixinha ao fundo, uma lira grave e arrastada de lamento antigo — notas tristes e espaçadas, coro grave e distante, sinos abafados e sussurros, sem percussão, a marcha mais densa no Campo de Batalha, pássaros na Floresta Sagrada e lava borbulhando no Monte Etna. Ataques, habilidades e a troca de cenário têm sons próprios. O botão <b>Som</b> no topo liga e desliga tudo.</li>

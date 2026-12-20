@@ -1,32 +1,22 @@
 # Panteão — Jogo de cartas de mitologia grega
 
-Jogo de cartas no navegador: duelo contra a máquina, modo campanha
-(masmorra mitológica) e **duelo online 1vs1 com amigo**, com deuses,
-titãs, heróis e monstros da mitologia grega, cartas de comando,
-cenários que mudam o campo, Submundo e trilha sonora que muda
-conforme o cenário.
+Jogo de cartas no navegador: duelo contra a máquina, campanha (masmorra mitológica) e duelo online 1vs1 com amigo por sala com nome de deus. Deuses, titãs, heróis e monstros da mitologia grega, cartas de comando, cenários que mudam o campo, Submundo e trilha sonora que muda conforme o cenário.
 
 ## Como jogar
 
-Abra https://jogo-panteao.vercel.app no celular ou no computador.
-Não precisa instalar nada nem fazer cadastro.
+Abra https://jogo-panteao.vercel.app no celular ou no computador. Não precisa instalar nada nem criar conta. No online, um cria a sala e manda o código (nome de um deus) ou o link de convite para o amigo.
 
-**Online com amigo:** um cria a sala e recebe um código com nome de
-deus (tipo `ZEUS` ou `HADES`) e um link de convite; o outro entra
-com o código ou pelo link. Cada um joga no seu celular. A partida
-fica guardada no servidor: se a tela bloquear ou trocar de app, ao
-voltar continua de onde parou.
+## Regras resumidas do duelo
+
+- Baralho de 44 cartas por lado: 14 personagens, 26 comandos e 4 cenários. Comandos espelhados nos dois lados (incluindo 2 Ressurreições) e personagens divididos em pares de força parecida, distribuídos pelo baralho.
+- Personagem só ataca ou usa habilidade com carta de Comando. Contra-ataque revida uma única vez e sai de guarda.
+- Hades (Senhor do Submundo) traz uma carta de qualquer Submundo; Ressurreição traz só um monstro do próprio Submundo, direto ao campo.
+- Dá para sacrificar uma carta sua em campo para colocar outra no lugar: o sacrifício é grátis, paga só o custo da carta nova.
 
 ## Estrutura
 
-- `index.html` + `game1.js`, `game2.js`, `game3.js` — o jogo.
-- `online.js` — cliente do duelo online (sala, convite, polling).
-- `api/room.js` — função serverless das salas; o servidor é a
-  autoridade das regras e guarda o estado no Vercel Blob privado
-  (`BLOB_READ_WRITE_TOKEN`, criado ao conectar o Blob ao projeto).
-- `lib/engine-loader.js` + `lib/server-part.js` — o mesmo motor do
-  jogo rodando no servidor, sem duplicar as regras.
-- `assets/` — artes das cartas e cenários, versionadas como
-  `.webp.b64` (texto) e restauradas para `.webp` no build da Vercel
-  por `build-assets.js`.
+- `index.html` + `game1.js`, `game2.js`, `game3.js` — o jogo no navegador.
+- `online.js` + `api/room.js` + `lib/` — salas online com servidor autoritativo (estado no Vercel Blob).
+- `assets/` — artes das cartas e cenários.
+- `tools/` — build do motor do servidor, deploy e testes locais (`node tools/test-ajustes.js`, `node tools/test-online-engine.js`).
 - Publicado na Vercel como projeto `panteao-jogo`.

@@ -54,7 +54,7 @@ var CHARACTERS = [
    ability:{name:"Maré Alta", kind:"auraSea", amount:3, desc:"Após ativada, enquanto Poseidon estiver em campo, todas as suas cartas do tipo Mar (incluindo ele) ganham +3 de ATQ e +3 de DEF."},
    flavor:"No Oceano, seu poder cresce com as marés."},
   {id:"hades", name:"Hades", tier:"Deus", aff:"submundo", role:"tanque", gender:"m", cost:7, atk:14, def:7, hp:21, glyph:"Α", icon:"moon",
-   ability:{name:"Senhor do Submundo", kind:"reviveSubmundo", amount:0, desc:"Traz uma carta de volta do seu Submundo para o campo, com a vida cheia. Precisa de um espaço livre no seu campo."},
+   ability:{name:"Senhor do Submundo", kind:"reviveSubmundo", amount:0, desc:"Traz uma carta de volta de qualquer Submundo — o seu ou o do oponente — para o seu campo, com a vida cheia. Precisa de um espaço livre no seu campo."},
    flavor:"Todos os caminhos dos mortais terminam no reino dele."},
   {id:"atena", name:"Atena", tier:"Deus", aff:"guerra", role:"tanque", gender:"f", cost:6, atk:8, def:7, hp:18, glyph:"Α", icon:"shield",
    ability:{name:"Estratégia Perfeita", kind:"auraDef", amount:3, desc:"Após ativada, enquanto Atena estiver em campo, todas as suas cartas ganham +3 de DEF."},
@@ -157,11 +157,13 @@ var COMMANDS = [
   {id:"escudo", name:"Escudo", cost:1, kind:"defense", amount:2, icon:"shield", count:1,
    desc:"Um personagem seu ganha +2 de DEF permanente."},
   {id:"contra", name:"Contra-ataque", cost:1, kind:"counter", amount:4, icon:"sword", count:2,
-   desc:"Um personagem seu fica de guarda: ao ser atacado, revida com 4 de dano. Sem esta carta, não há revide."},
+   desc:"Um personagem seu fica de guarda: ao ser atacado, revida uma única vez com 4 de dano e sai de guarda. Sem esta carta, não há revide."},
   {id:"cura", name:"Cura dos Deuses", cost:2, kind:"heal", amount:6, icon:"heart", count:1,
    desc:"Um personagem seu cura 6 de vida."},
   {id:"inspirar", name:"Inspirar Tropas", cost:2, kind:"inspire", amount:1, icon:"spark", count:1,
-   desc:"Todos os seus personagens ganham +1 de ATQ permanente e você compra 1 carta."}
+   desc:"Todos os seus personagens ganham +1 de ATQ permanente e você compra 1 carta."},
+  {id:"ressurreicao", name:"Ressurreição", cost:3, kind:"reviveMonster", icon:"moon", count:2,
+   desc:"Traz um monstro do seu Submundo direto para o campo, com a vida cheia. Só monstros e só do seu lado — diferente de Hades, que traz qualquer carta de qualquer Submundo."}
 ];
 var SCENARIOS = [
   {id:"oceano", name:"Oceano", aff:"mar", cost:2, glyph:"Ω",
@@ -352,7 +354,7 @@ function activeCommands(inst, side){
   }
   if(inst.thorns > 0){
     list.push({id:"contra", cls:"guard", status:"revida " + inst.thorns,
-      detail:"de guarda: revida com " + inst.thorns + " de dano quando for atacado (sem ele, não há revide)"});
+      detail:"de guarda: revida uma única vez com " + inst.thorns + " de dano quando for atacado e sai de guarda (sem ele, não há revide)"});
   }
   var marks = inst.cmdMarks || {};
   if(marks.escudo){
@@ -549,13 +551,17 @@ function fieldHTML(side){
         (pend.type === "ability-target" && side === "enemy" && pend.targetSide !== "ally"));
       var abilityAlly = pend && pend.type === "ability-target" && side === "player" &&
         (pend.targetSide === "any" || pend.targetSide === "ally");
-      var allyTarget = abilityAlly || (side === "player" && G.selectedHand !== null &&
+      var sacrificeTarget = side === "player" && G.selectedHand !== null && !G.pending &&
+        G.turn === "player" && !G.busy &&
+        defOf(G.player.hand[G.selectedHand]).type === "personagem";
+      var allyTarget = abilityAlly || sacrificeTarget || (side === "player" && G.selectedHand !== null &&
         defOf(G.player.hand[G.selectedHand]).type === "comando" &&
         defOf(G.player.hand[G.selectedHand]).kind !== "inspire" && !G.pending);
       html += '<div>' + cardHTML(inst, {
         inField: true, button: true, action: "field-card", side: side, slot: i,
         targetable: !!targetable, allyTarget: !!allyTarget,
         ariaSuffix: targetable || abilityAlly ? "Alvo escolhido ao tocar" :
+          sacrificeTarget ? "Toque para sacrificar esta carta e colocar a escolhida no lugar dela" :
           allyTarget ? "Recebe o comando escolhido ao tocar" :
           "Toque para ver a carta completa, com a habilidade",
         selected: G.pending && (G.pending.attacker === inst || G.pending.caster === inst)
@@ -597,12 +603,16 @@ function centerHTML(){
 function submundoHTML(){
   function pile(side, title, sub){
     var cards = G[side].submundo || [];
-    var picking = side === "player" && G.pending && G.pending.type === "ability-submundo";
+    /* Hades escolhe nos DOIS Submundos; Ressurreição só no próprio,
+       e só monstros. */
+    var pickingHades = !!(G.pending && G.pending.type === "ability-submundo");
+    var pickingRess = side === "player" && G.pending && G.pending.type === "command-submundo";
     var inner = cards.length ? '<div class="submundo-cards">' + cards.map(function(inst){
       var d = defOf(inst);
+      var picking = pickingHades || (pickingRess && d.tier === "Monstro");
       return '<button type="button" class="sub-mini' + (picking ? " pickable" : "") + '"' +
         ' data-action="' + (picking ? "submundo-pick" : "submundo-card") + '" data-def="' + d.id +
-        '" data-uid="' + inst.uid + '" aria-label="' + esc(d.name) + ' no Submundo' +
+        '" data-uid="' + inst.uid + '" data-side="' + side + '" aria-label="' + esc(d.name) + ' no Submundo' +
         (picking ? ". Toque para trazer de volta ao campo" : ". Toque para ver a carta") + '">' +
         '<img src="assets/cards/' + d.id + '.webp" alt="" loading="lazy" decoding="async">' +
         '<span class="sub-mini-name">' + esc(d.name) + '</span></button>';
@@ -610,15 +620,17 @@ function submundoHTML(){
       : '<div class="submundo-empty">Nenhuma carta derrotada ainda.</div>';
     return '<div class="submundo-pile"><div class="submundo-head">' + ICONS.moon + title +
       '<span class="submundo-count" title="' + cards.length + (cards.length === 1 ? " carta" : " cartas") + ' no Submundo">' + cards.length + '</span></div>' +
-      '<p class="submundo-sub">' + (picking
-        ? "Escolha uma carta para trazer de volta ao campo, com a vida cheia."
-        : sub) + '</p>' + inner + '</div>';
+      '<p class="submundo-sub">' + (pickingHades
+        ? "Hades pode trazer desta pilha também: toque numa carta para ela voltar ao seu campo, com a vida cheia."
+        : pickingRess
+          ? "Ressurreição: toque num monstro seu para ele voltar direto ao campo, com a vida cheia."
+          : sub) + '</p>' + inner + '</div>';
   }
   return '<div class="submundo-strip">' +
     pile("enemy", "Submundo rival", "Cartas do oponente derrotadas em batalha.") +
     pile("player", "Seu Submundo", G.mode === "campaign"
       ? "Monstros derrotados vão para o Submundo rival; heróis caídos do grupo ficam caídos até serem revividos."
-      : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui.") +
+      : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz um monstro seu daqui.") +
     '</div>';
 }
 function handHTML(){
@@ -679,11 +691,18 @@ function handHTML(){
 function actionBarHTML(){
   var btns = "";
   var sel = G.selectedHand !== null ? G.player.hand[G.selectedHand] : null;
+  if(G.pending && G.pending.type === "sacrifice" && G.turn === "player" && !G.busy && !G.over){
+    var sacD = defOf(G.player.hand[G.pending.handIdx]);
+    var victimD = defOf(G.player.field[G.pending.slot]);
+    btns += '<button class="btn" data-action="sacrifice-confirm">Sacrificar ' + esc(victimD.name) +
+      ' e invocar ' + esc(sacD.name) + ' (' + sacD.cost + ' Fé)</button>';
+  }
   if(sel && !G.pending && G.turn === "player" && !G.busy && !G.over){
     var d = defOf(sel);
-    if(d.type === "personagem") btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>';
+    if(d.type === "personagem" && fieldChars("player").length < 3) btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>';
     if(d.type === "cenario") btns += '<button class="btn" data-action="play-scenario">Ativar cenário (' + d.cost + ' Fé)</button>';
     if(d.type === "comando" && d.kind === "inspire") btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>';
+    if(d.type === "comando" && d.kind === "reviveMonster") btns += '<button class="btn" data-action="play-ressurreicao">Usar Ressurreição (' + d.cost + ' Fé)</button>';
     if(!G.swapped) btns += '<button class="btn secondary" data-action="swap-card">Trocar esta carta</button>';
     btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   }

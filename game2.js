@@ -480,6 +480,10 @@ function scheduleStep(step, bar, t){
 }
 function audioScheduler(){
   if(!SOUND.ctx || !SOUND.playing) return;
+  if(SOUND.ctx.state !== "running"){
+    SOUND.nextTime = SOUND.ctx.currentTime + 0.08;
+    return;
+  }
   var cfg = MUSIC[SOUND.scenario] || MUSIC.base;
   if(SOUND.nextTime < SOUND.ctx.currentTime - 0.12)
     SOUND.nextTime = SOUND.ctx.currentTime + 0.06;
@@ -513,6 +517,13 @@ function audioSetScenario(scen){
 function audioStartGame(scen){
   SOUND.scenario = scen;
   if(!SOUND.on || !ensureAudio()) return;
+  /* garante o volume: se um dia o botão desligou, o master ficou em 0 */
+  if(SOUND.master && SOUND.master.gain.value < 0.5){
+    var tg = SOUND.ctx.currentTime;
+    SOUND.master.gain.cancelScheduledValues(tg);
+    SOUND.master.gain.setValueAtTime(SOUND.master.gain.value, tg);
+    SOUND.master.gain.linearRampToValueAtTime(0.9, tg + 0.3);
+  }
   setLamentLevel(scen === "submundo-cen", scen === "submundo-cen" ? 2.2 : 0.8);
   if(!SOUND.playing){
     SOUND.playing = true;
@@ -522,7 +533,38 @@ function audioStartGame(scen){
     audioScheduler();
   }
   if(SOUND.ambScenario !== scen || !SOUND.ambNodes) startAmbience(scen);
+  /* contexto nasceu suspenso (sem gesto ainda): quando o navegador
+     liberar, a trilha recomeça do ponto certo, sem precisar alternar
+     o botão de som */
+  if(SOUND.ctx.state === "suspended"){
+    SOUND.ctx.resume().then(function(){
+      if(SOUND.on && SOUND.playing){
+        SOUND.nextTime = SOUND.ctx.currentTime + 0.08;
+        audioScheduler();
+        if(!SOUND.ambNodes) startAmbience(SOUND.scenario);
+      }
+    }).catch(function(){});
+  }
 }
+/* Primeiro toque/clique em qualquer lugar: cria e libera o áudio
+   dentro do gesto (regra do navegador) e, se já houver partida,
+   começa a trilha sem precisar ligar/desligar o botão. Era esse o
+   bug: no online ninguém chamava o início do som, e ele só nascia
+   ao alternar o botão. */
+function primeAudioFromGesture(){
+  if(!SOUND.on) return;
+  if(!ensureAudio()) return;
+  if(SOUND.ctx.state === "suspended") SOUND.ctx.resume().catch(function(){});
+  var boardOpen = document.getElementById("screen-board") &&
+    document.getElementById("screen-board").classList.contains("active");
+  if(G && boardOpen && !SOUND.playing) audioStartGame(currentScenarioId());
+  else if(G && boardOpen && SOUND.playing){
+    SOUND.nextTime = Math.max(SOUND.nextTime, SOUND.ctx.currentTime + 0.05);
+    audioScheduler();
+  }
+}
+document.addEventListener("pointerdown", primeAudioFromGesture, true);
+document.addEventListener("keydown", primeAudioFromGesture, true);
 function audioStopGame(){
   SOUND.playing = false;
   setLamentLevel(false, 0.9);
@@ -836,47 +878,76 @@ function render(){
 
 /* ================= BARALHOS ================= */
 function commandDeckCards(campaign){
-  /* Duelo: +2 Ataque e +2 Habilidade (count acima) para a partida não
-     travar esperando carta de ação. Campanha: composição anterior, com
-     2 a menos de cada uma dessas duas. */
+  /* Duelo: composição espelhada nos dois lados (count acima), incluindo
+     2 Ressurreições por baralho. Campanha: composição anterior, com
+     2 a menos de Ataque e de Habilidade e sem Ressurreição (o grupo
+     caído não vai para o Submundo, então ela não teria alvo). */
   var cards = [];
   COMMANDS.forEach(function(c){
     var n = c.count;
     if(campaign && (c.id === "ataque" || c.id === "habilidade")) n -= 2;
+    if(campaign && c.id === "ressurreicao") n = 0;
     for(var i = 0; i < n; i++) cards.push(makeCard(c.id));
   });
   return cards;
 }
-function scenarioCards(n, copies){
-  /* Duelo: 4 cenários sorteados em 1 cópia cada — as cópias duplicadas
-     saíram para abrir espaço pras cartas de ação extras, mantendo o
-     baralho em 40 (12 personagens + 24 comandos + 4 cenários).
+function scenarioCards(n, copies, chosen){
+  /* Duelo: 4 cenários sorteados em 1 cópia cada, o MESMO conjunto nos
+     dois baralhos (chosen), para nenhum lado ter vantagem de cenário.
      Campanha: 3 cenários em 2 cópias, como antes. */
   copies = copies || 1;
   var cards = [];
-  shuffle(SCENARIOS.slice()).slice(0, n).forEach(function(s){
+  (chosen || shuffle(SCENARIOS.slice()).slice(0, n)).forEach(function(s){
     for(var i = 0; i < copies; i++) cards.push(makeCard(s.id));
   });
   return cards;
 }
 function buildDuelDecks(){
-  /* Divide os personagens entre os dois lados garantindo curva de custo e 1 titã para cada um. */
-  var titans = shuffle(CHARACTERS.filter(function(c){ return c.tier === "Titã"; }).slice());
-  var rest = CHARACTERS.filter(function(c){ return c.tier !== "Titã"; });
-  var low = shuffle(rest.filter(function(c){ return c.cost <= 4; }).slice());
-  var mid = shuffle(rest.filter(function(c){ return c.cost >= 5 && c.cost <= 6; }).slice());
-  var high = shuffle(rest.filter(function(c){ return c.cost >= 7; }).slice());
-  function take(arr, n){ return arr.splice(0, n); }
-  var pChars = [titans[0]].concat(take(low,3), take(mid,6), take(high,2));
-  var eChars = [titans[1]].concat(take(low,3), take(mid,6), take(high,2));
-  /* o titã que sobrou entra para um dos lados no lugar de um custo médio */
-  if(titans[2]){
-    var lucky = Math.random() < 0.5 ? pChars : eChars;
-    lucky[lucky.length - 3] = titans[2];
+  /* Baralho de 44: 14 personagens + 26 comandos + 4 cenários.
+     Personagens divididos em pares de custo/força parecidos, um de
+     cada par para cada lado: 1 titã, 3 baratos (custo até 4),
+     8 médios (5–6) e 2 caros (7+) para cada um. Comandos espelhados
+     (mesma composição dos dois lados, incluindo 2 Ressurreições) e o
+     mesmo conjunto de 4 cenários. O baralho é montado em 4 pacotes
+     de 11 cartas com personagens/ações/cenário distribuídos em cada
+     pacote, para nenhum lado passar a partida sem personagem na mão
+     nem só com personagem e nenhuma ação. */
+  function power(c){ return c.cost * 10 + c.atk + c.def + Math.round(c.hp / 2); }
+  function draftPairs(pool, pairs){
+    var sorted = pool.slice().sort(function(a, b){ return power(b) - power(a); });
+    var left = [], right = [];
+    for(var i = 0; i < pairs && i * 2 + 1 < sorted.length; i++){
+      var a = sorted[i * 2], b = sorted[i * 2 + 1];
+      if(Math.random() < 0.5){ left.push(a); right.push(b); }
+      else { left.push(b); right.push(a); }
+    }
+    return [left, right];
   }
+  var titans = shuffle(CHARACTERS.filter(function(c){ return c.tier === "Titã"; }).slice()).slice(0, 2);
+  var rest = CHARACTERS.filter(function(c){ return c.tier !== "Titã"; });
+  var low = draftPairs(rest.filter(function(c){ return c.cost <= 4; }), 3);
+  var mid = draftPairs(rest.filter(function(c){ return c.cost >= 5 && c.cost <= 6; }), 8);
+  var high = draftPairs(rest.filter(function(c){ return c.cost >= 7; }), 2);
+  var pChars = [titans[0]].concat(low[0], mid[0], high[0]);
+  var eChars = [titans[1]].concat(low[1], mid[1], high[1]);
+  var scenSet = shuffle(SCENARIOS.slice()).slice(0, 4);
   function deck(chars){
-    return shuffle(chars.map(function(c){ return makeCard(c.id); })
-      .concat(commandDeckCards(), scenarioCards(4)));
+    var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
+    var cmdCards = shuffle(commandDeckCards());
+    var scenCards = shuffle(scenarioCards(4, 1, scenSet));
+    /* 4 pacotes de 11: personagens 4/3/4/3, cenário 1 em cada,
+       comandos completando (6/7/6/7). O último pacote do array é o
+       topo do baralho (a compra tira do fim), então a mão inicial
+       também nasce misturada. */
+    var charCounts = [4, 3, 4, 3];
+    var packets = [];
+    for(var p = 0; p < 4; p++){
+      var packet = charCards.splice(0, charCounts[p])
+        .concat(scenCards.splice(0, 1));
+      packet = packet.concat(cmdCards.splice(0, 11 - packet.length));
+      packets.push(shuffle(packet));
+    }
+    return packets[0].concat(packets[1], packets[2], packets[3]);
   }
   return {player: deck(pChars), enemy: deck(eChars)};
 }
@@ -896,12 +967,28 @@ function ensurePlayableHand(side){
   function swapIn(fn){
     var idx = p.deck.findIndex(function(c){ return fn(defOf(c)); });
     if(idx < 0) return;
+    /* devolve cenário primeiro; depois comando repetido; nunca um
+       personagem se a mão tem 2 ou menos (senão a garantia se desfaz) */
     var give = p.hand.findIndex(function(c){ return defOf(c).type === "cenario"; });
+    if(give < 0){
+      var cmds = p.hand.filter(function(c){ return defOf(c).type === "comando"; }).length;
+      give = p.hand.findIndex(function(c){
+        return defOf(c).type === "comando" && cmds > 1;
+      });
+    }
+    if(give < 0){
+      var chars = p.hand.filter(function(c){ return defOf(c).type === "personagem"; }).length;
+      give = p.hand.findIndex(function(c){
+        return defOf(c).type !== "personagem" || chars > 2;
+      });
+    }
     if(give < 0) give = p.hand.length - 1;
     var tmp = p.hand[give]; p.hand[give] = p.deck[idx]; p.deck[idx] = tmp;
   }
   if(!has(function(d){ return d.type === "personagem" && d.cost <= 4; }))
     swapIn(function(d){ return d.type === "personagem" && d.cost <= 4; });
+  if(p.hand.filter(function(c){ return defOf(c).type === "personagem"; }).length < 2)
+    swapIn(function(d){ return d.type === "personagem"; });
   if(!has(function(d){ return d.type === "comando"; }))
     swapIn(function(d){ return d.type === "comando"; });
 }
@@ -1179,6 +1266,50 @@ function summon(side, handIdx, slot){
   render();
   spawnFloat(inst.uid, d.tier === "Titã" ? "TITÃ!" : d.tier === "Deus" ? "DEUS!" : "Entrou!", "info");
 }
+/* Traz uma carta de um Submundo (fromSide) para o campo de `side`,
+   com a vida cheia. Usado por Hades (qualquer lado, qualquer carta)
+   e pela Ressurreição (só monstros do próprio lado). */
+function reviveFromSubmundo(side, fromSide, inst){
+  var pile = G[fromSide].submundo || [];
+  var at = pile.indexOf(inst);
+  var slot = G[side].field.indexOf(null);
+  if(at < 0 || slot < 0) return false;
+  pile.splice(at, 1);
+  resetCharState(inst);
+  G[side].field[slot] = inst;
+  inst.hp = effMaxHp(inst);
+  render(); spawnFloat(inst.uid, "Voltou!", "heal");
+  return true;
+}
+function ownSubmundoMonsters(side){
+  return (G[side].submundo || []).filter(function(c){ return defOf(c).tier === "Monstro"; });
+}
+/* Sacrificar para substituir: a carta do campo vai para o Submundo
+   (sem disparar habilidades de queda) e a nova entra no mesmo lugar.
+   Grátis: paga só o custo de Fé da carta nova. */
+function sacrificeSummon(side, handIdx, slot){
+  var p = G[side];
+  var inst = p.hand[handIdx];
+  var victim = p.field[slot];
+  if(!inst || !victim || defOf(inst).type !== "personagem") return false;
+  var d = defOf(inst);
+  if(d.cost > p.fe) return false;
+  p.fe -= d.cost;
+  p.hand.splice(handIdx, 1);
+  resetCharState(victim);
+  victim.fallen = true;
+  if(!p.submundo) p.submundo = [];
+  p.submundo.push(victim);
+  p.field[slot] = inst;
+  inst.hp = effMaxHp(inst);
+  logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" +
+    esc(defOf(victim).name) + "</b> (foi para o Submundo) para invocar <b>" + esc(d.name) +
+    "</b> no lugar, pagando só os " + d.cost + " de Fé da carta nova.");
+  sfxCard(true);
+  render();
+  spawnFloat(inst.uid, "Entrou!", "info");
+  return true;
+}
 function resolveAttack(attacker, target, bonus){
   /* target: instância inimiga ou "gloria". Sem revide automático: o defensor
      só revida se tiver Contra-ataque de guarda ativo. */
@@ -1196,8 +1327,12 @@ function resolveAttack(attacker, target, bonus){
   logMsg("<b>" + esc(atkName) + "</b> atacou <b>" + esc(defOf(target).name) + "</b>: " + dmg + " de dano.");
   var dealt = dealDamage(target, dmg, {source: attacker, kind: "attack"});
   if(dealt > 0 && target.thorns > 0 && attacker.hp > 0 && !attacker.destroyed){
-    logMsg("<b>" + esc(defOf(target).name) + "</b> estava de guarda e contra-atacou: " + target.thorns + " de dano em " + esc(atkName) + ".");
-    dealDamage(attacker, target.thorns, {source: target, kind: "counter"});
+    /* Contra-ataque é de uso único: revida uma vez e sai de guarda,
+       mesmo se o atacante desviar/devolver o revide. */
+    var counterDmg = target.thorns;
+    target.thorns = 0;
+    logMsg("<b>" + esc(defOf(target).name) + "</b> estava de guarda e contra-atacou: " + counterDmg + " de dano em " + esc(atkName) + ". A guarda se desfez — contra-ataque só vale uma vez.");
+    dealDamage(attacker, counterDmg, {source: target, kind: "counter"});
   }
   checkDeaths();
   render();
