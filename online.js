@@ -308,7 +308,7 @@ document.addEventListener("click", function(ev){
     return;
   }
   var boardActions = ["hand-card","field-card","summon-slot","summon-auto",
-    "play-scenario","play-inspire","play-ressurreicao","sacrifice-confirm",
+    "play-scenario","play-inspire","play-ressurreicao","play-dissipar","sacrifice-confirm",
     "swap-card","cancel","attack-gloria",
     "end-turn","submundo-pick","quit-board","start-duel","back-menu",
     "online-resign","online-rematch"];
@@ -376,8 +376,8 @@ document.addEventListener("click", function(ev){
     if(!ressInst) return;
     var ressD = defOf(ressInst);
     if(ressD.cost > G.player.fe){ hint("Fé insuficiente para <b>Ressurreição</b>."); render(); return; }
-    if(!ownSubmundoMonsters("player").length){
-      hint("<b>Ressurreição</b> não pode ser usada agora: nenhum monstro seu no Submundo. A carta não foi gasta.");
+    if(!ownSubmundoChars("player").length){
+      hint("<b>Ressurreição</b> não pode ser usada agora: nenhuma carta sua no Submundo. A carta não foi gasta.");
       render(); return;
     }
     if(fieldChars("player").length >= 3){
@@ -386,7 +386,7 @@ document.addEventListener("click", function(ev){
     }
     G.pending = {type: "command-submundo", handUid: ressInst.uid, cmdId: ressD.id};
     G.selectedHand = null;
-    hint("<b>Ressurreição</b>: escolha um monstro do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia.");
+    hint("<b>Ressurreição</b>: escolha qualquer carta do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição.");
     render();
     document.getElementById("overlay-submundo").classList.add("open");
     return;
@@ -401,6 +401,17 @@ document.addEventListener("click", function(ev){
   if(action === "play-scenario"){
     var uid2 = onlineHandUid(G.selectedHand);
     if(uid2 !== null) onlineSend({type: "scenario", handUid: uid2});
+    return;
+  }
+  if(action === "play-dissipar"){
+    var dissInst = G.player.hand[G.selectedHand];
+    if(!dissInst) return;
+    if(!G.scenario){
+      hint("<b>Dissipar o Campo</b>: não há cenário ativo para retirar. A carta não foi gasta.");
+      render(); return;
+    }
+    onlineSend({type: "clearScenario", handUid: dissInst.uid});
+    clearSelection();
     return;
   }
   if(action === "play-inspire"){
@@ -430,7 +441,7 @@ document.addEventListener("click", function(ev){
         targetUid: parseInt(el.getAttribute("data-uid"), 10)});
       clearSelection();
     } else if(G.pending && G.pending.type === "command-submundo"){
-      /* Ressurreição: só monstro do próprio Submundo (o servidor confere) */
+      /* Ressurreição: qualquer carta do próprio Submundo (o servidor confere) */
       if(el.getAttribute("data-side") === "enemy") return;
       document.getElementById("overlay-submundo").classList.remove("open");
       onlineSend({type: "revive", handUid: G.pending.handUid,
@@ -480,7 +491,7 @@ document.addEventListener("click", function(ev){
     if(side === "player" && G.selectedHand !== null && !G.pending){
       var handInst = G.player.hand[G.selectedHand];
       var cmd = defOf(handInst);
-      if(cmd.type === "comando" && cmd.kind !== "inspire" && cmd.kind !== "reviveMonster"){
+      if(cmd.type === "comando" && cmd.kind !== "inspire" && cmd.kind !== "reviveMonster" && cmd.kind !== "clearScenario"){
         if(cmd.cost > G.player.fe){ hint("Fé insuficiente para <b>" + esc(cmd.name) + "</b>."); render(); return; }
         if(inst.stunned > 0 && (cmd.kind === "attack" || cmd.kind === "ability")){
           hint("<b>" + esc(defOf(inst).name) + "</b> está atordoado e não age neste turno. Escolha outro personagem.");

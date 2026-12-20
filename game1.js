@@ -30,8 +30,9 @@ var AFF = {
   fogo:{label:"Fogo", icon:"flame"}
 };
 /* habilidade: kind + amount. Toda habilidade só vale após usar uma carta de
-   Comando Habilidade no personagem (inclusive contínuas e de prontidão), e
-   dano de habilidade vai direto na vida, ignorando a DEF.
+   Comando Habilidade no personagem (inclusive contínuas e de prontidão).
+   Dano de habilidade é reduzido pela DEF do alvo (mínimo 1), igual a um
+   ataque — a única exceção é o Devorar o Tempo do Cronos, que ignora a DEF.
    kinds: damageOne, damageAll, stunOne, stunAll, stunGender, petrify,
    healAll, draw, reviveSubmundo, stealChar, buffOneAtk, mutualAttack,
    auraDef, auraSea, tickHeal, tickDamageAll, destroyOne, wipeAll, stealFe,
@@ -102,7 +103,7 @@ var CHARACTERS = [
    ability:{name:"Olhar Petrificante", kind:"petrify", amount:5, desc:"Atordoa um inimigo. Se ele tiver 5 ou menos de vida, vira pedra e é destruído (vai para o Submundo)."},
    flavor:"Não olhe nos olhos dela. Sério."},
   {id:"minotauro", name:"Minotauro", tier:"Monstro", aff:"guerra", role:"equilibrado", gender:"m", cost:5, atk:8, def:4, hp:14, glyph:"Μ", icon:"sword",
-   ability:{name:"Investida", kind:"damageOne", amount:5, desc:"Causa 5 de dano direto na vida de um inimigo, ignorando a DEF."},
+   ability:{name:"Investida", kind:"damageOne", amount:5, desc:"Causa 5 de dano a um inimigo. A DEF dele reduz esse dano (mínimo 1)."},
    flavor:"Metade homem, metade touro, todo problema."},
   {id:"hidra", name:"Hidra", tier:"Monstro", aff:"mar", role:"tanque", gender:"f", cost:6, atk:7, def:6, hp:18, glyph:"Υ", icon:"wave",
    ability:{name:"Cabeças Novas", kind:"reviveArm", amount:0, desc:"Após ativada, quando a Hidra for derrotada ela volta à vida no mesmo lugar com metade dos atributos (ATQ, DEF e vida). Ative de novo para ela voltar outra vez, cada vez menor — quando um atributo chegaria a zero, ela é derrotada de vez e vai para o Submundo."},
@@ -111,13 +112,13 @@ var CHARACTERS = [
    ability:{name:"Três Cabeças", kind:"tripleAttack", amount:3, desc:"Cérbero ataca 3 vezes o mesmo inimigo, uma mordida de cada cabeça."},
    flavor:"O cão de guarda do Submundo não dorme."},
   {id:"quimera", name:"Quimera", tier:"Monstro", aff:"fogo", role:"atacante", gender:"f", cost:6, atk:9, def:2, hp:12, glyph:"Χ", icon:"flame",
-   ability:{name:"Sopro de Fogo", kind:"damageAll", amount:3, desc:"Causa 3 de dano direto na vida de todos os inimigos, ignorando a DEF."},
+   ability:{name:"Sopro de Fogo", kind:"damageAll", amount:3, desc:"Causa 3 de dano a todos os inimigos. A DEF de cada um reduz esse dano (mínimo 1)."},
    flavor:"Leão, cabra e serpente num corpo só."},
   {id:"esfinge", name:"Esfinge", tier:"Monstro", aff:"natureza", role:"tanque", gender:"f", cost:4, atk:6, def:4, hp:13, glyph:"Σ", icon:"eye",
    ability:{name:"Enigma", kind:"draw", amount:2, desc:"Compre 2 cartas."},
    flavor:"Decifra-me ou devoro-te."},
   {id:"ciclope", name:"Ciclope", tier:"Monstro", aff:"fogo", role:"atacante", gender:"m", cost:5, atk:9, def:3, hp:13, glyph:"Κ", icon:"flame",
-   ability:{name:"Pedrada", kind:"damageOne", amount:6, desc:"Causa 6 de dano direto na vida de um inimigo, ignorando a DEF."},
+   ability:{name:"Pedrada", kind:"damageOne", amount:6, desc:"Causa 6 de dano a um inimigo. A DEF dele reduz esse dano (mínimo 1)."},
    flavor:"Um olho só, mas a mira com pedra é ótima."},
   {id:"pegaso", name:"Pégaso", tier:"Monstro", aff:"ceu", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:9, glyph:"Π", icon:"bolt", fly:true,
    ability:{name:"Voo", kind:"flyGloria", amount:2, desc:"Voando, Pégaso ataca a Glória direto: 2 de dano, mesmo com defensores em campo."},
@@ -126,7 +127,7 @@ var CHARACTERS = [
    ability:{name:"Sacrifício Sábio", kind:"sacrificeArm", amount:0, desc:"Após ativada, Quíron se sacrifica para salvar qualquer carta sua que seria destruída: ele cai no lugar dela, e ela sobrevive."},
    flavor:"O centauro sábio que treinou os maiores heróis."},
   {id:"tritao", name:"Tritão", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"m", cost:4, atk:7, def:3, hp:12, glyph:"Τ", icon:"wave",
-   ability:{name:"Concha do Mar", kind:"damageAll", amount:2, desc:"Causa 2 de dano direto na vida de todos os inimigos, ignorando a DEF."},
+   ability:{name:"Concha do Mar", kind:"damageAll", amount:2, desc:"Causa 2 de dano a todos os inimigos. A DEF de cada um reduz esse dano (mínimo 1)."},
    flavor:"Filho de Poseidon, arauto das marés."},
   {id:"sereia", name:"Sereia", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:3, atk:4, def:2, hp:9, glyph:"Σ", icon:"wave",
    ability:{name:"Canto Fatal", kind:"stunGender", amount:0, gender:"m", desc:"Atordoa todos os inimigos machos por uma rodada: eles não agem no próximo turno."},
@@ -162,8 +163,10 @@ var COMMANDS = [
    desc:"Um personagem seu cura 6 de vida."},
   {id:"inspirar", name:"Inspirar Tropas", cost:2, kind:"inspire", amount:1, icon:"spark", count:1,
    desc:"Todos os seus personagens ganham +1 de ATQ permanente e você compra 1 carta."},
-  {id:"ressurreicao", name:"Ressurreição", cost:3, kind:"reviveMonster", icon:"moon", count:2,
-   desc:"Traz um monstro do seu Submundo direto para o campo, com a vida cheia. Só monstros e só do seu lado — diferente de Hades, que traz qualquer carta de qualquer Submundo."}
+  {id:"ressurreicao", name:"Ressurreição", cost:5, kind:"reviveMonster", icon:"moon", count:2,
+   desc:"Traz qualquer personagem do seu Submundo direto para o campo, com a vida cheia — deus, titã, herói ou monstro, mesmo os caros. Custa só os 5 de Fé desta carta: não cobra nem exige o custo da carta que volta. Só do seu lado — diferente de Hades, que traz de qualquer Submundo."},
+  {id:"dissipar", name:"Dissipar o Campo", cost:1, kind:"clearScenario", icon:"spark", count:2,
+   desc:"Retira o cenário ativo do campo: o vento dos deuses varre o Oceano, a Tempestade, a Floresta e qualquer outro cenário, e ninguém fica com o bônus de +3/+3. Sem cenário ativo, ela não pode ser usada."}
 ];
 var SCENARIOS = [
   {id:"oceano", name:"Oceano", aff:"mar", cost:2, glyph:"Ω",
@@ -604,12 +607,12 @@ function submundoHTML(){
   function pile(side, title, sub){
     var cards = G[side].submundo || [];
     /* Hades escolhe nos DOIS Submundos; Ressurreição só no próprio,
-       e só monstros. */
+       qualquer personagem dele. */
     var pickingHades = !!(G.pending && G.pending.type === "ability-submundo");
     var pickingRess = side === "player" && G.pending && G.pending.type === "command-submundo";
     var inner = cards.length ? '<div class="submundo-cards">' + cards.map(function(inst){
       var d = defOf(inst);
-      var picking = pickingHades || (pickingRess && d.tier === "Monstro");
+      var picking = pickingHades || pickingRess;
       return '<button type="button" class="sub-mini' + (picking ? " pickable" : "") + '"' +
         ' data-action="' + (picking ? "submundo-pick" : "submundo-card") + '" data-def="' + d.id +
         '" data-uid="' + inst.uid + '" data-side="' + side + '" aria-label="' + esc(d.name) + ' no Submundo' +
@@ -623,13 +626,13 @@ function submundoHTML(){
       '<p class="submundo-sub">' + (pickingHades
         ? "Hades pode trazer desta pilha também: toque numa carta para ela voltar ao seu campo, com a vida cheia."
         : pickingRess
-          ? "Ressurreição: toque num monstro seu para ele voltar direto ao campo, com a vida cheia."
+          ? "Ressurreição: toque em qualquer carta sua para ela voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição."
           : sub) + '</p>' + inner + '</div>';
   }
   var rivalPile = pile("enemy", "Submundo rival", "Cartas do oponente derrotadas em batalha.");
   var ownPile = pile("player", "Seu Submundo", G.mode === "campaign"
     ? "Monstros derrotados vão para o Submundo rival; heróis caídos do grupo ficam caídos até serem revividos."
-    : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz um monstro seu daqui.");
+    : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz qualquer carta sua daqui, custando só os 5 de Fé dela.");
   /* Escolhendo monstro da Ressurreição, o seu Submundo vem primeiro —
      no celular as pilhas empilham e o alvo não pode ficar abaixo da dobra */
   var pickingRess = !!(G.pending && G.pending.type === "command-submundo");
@@ -707,6 +710,7 @@ function actionBarHTML(){
     if(d.type === "cenario"){ hasPrimary = true; btns += '<button class="btn" data-action="play-scenario">Ativar cenário (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "inspire"){ hasPrimary = true; btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "reviveMonster"){ hasPrimary = true; btns += '<button class="btn" data-action="play-ressurreicao">Usar Ressurreição (' + d.cost + ' Fé)</button>'; }
+    if(d.type === "comando" && d.kind === "clearScenario"){ hasPrimary = true; btns += '<button class="btn" data-action="play-dissipar">Dissipar cenário (' + d.cost + ' Fé)</button>'; }
     if(!G.swapped) btns += '<button class="btn secondary" data-action="swap-card">Trocar esta carta</button>';
     btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   }
@@ -733,14 +737,17 @@ function actionBarHTML(){
    a marcha
    mais densa no Campo de Batalha, pássaros e vento nas folhas na
    Floresta Sagrada, lava borbulhando e estrondos no Monte Etna. Sem
-   cenário, a marcha base. Efeitos curtos de carta jogada, ataque,
+   cenário, toca o tema que o Mateus mandou (assets/tema-sem-cenario.mp3)
+   em loop com crossfade, bem baixinho; ao entrar um cenário ele sai
+   e entra o clima sintetizado daquele cenário, e ao retirar o
+   cenário o tema volta de onde estava. Efeitos curtos de carta jogada, ataque,
    habilidade, troca de cenário, vitória e derrota saem pelo mesmo botão
    de som. O áudio só nasce num toque do jogador (regra do navegador):
    ao entrar na partida. */
 var SOUND = {
   on: true, ctx: null, master: null, music: null, amb: null, sfx: null, echo: null, lament: null,
   noise: null, rainNoise: null, brownNoise: null,
-  playing: false, scenario: null, timer: null,
+  playing: false, scenario: null, timer: null, themeEls: null, themeIdx: 0, themeTimer: null, themeFade: null,
   step: 0, bar: 0, nextTime: 0, ambNodes: null, ambScenario: undefined
 };
 var ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15 9.2a4.2 4.2 0 0 1 0 5.6M17.6 6.6a8 8 0 0 1 0 10.8"/></svg>';

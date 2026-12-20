@@ -177,7 +177,7 @@ function resolveAbility(caster, target){
       } else {
         var prey = fieldChars(foe).slice().sort(function(a,b){ return a.hp - b.hp; })[0];
         if(prey){
-          logMsg("<b>" + esc(d.name) + "</b> mergulhou sobre <b>" + esc(defOf(prey).name) + "</b>: " + ab.amount + " de dano direto.");
+          logMsg("<b>" + esc(d.name) + "</b> mergulhou sobre <b>" + esc(defOf(prey).name) + "</b>: " + Math.max(1, ab.amount - effDef(prey)) + " de dano (a DEF reduz).");
           dealDamage(prey, ab.amount, {source: caster, kind: "ability"});
         }
       }
@@ -316,12 +316,17 @@ function onHandCard(idx){
       (theirs > mine ? " Cuidado: isso ajuda mais o outro lado!" : ""));
   } else if(d.kind === "inspire"){
     hint("<b>" + esc(d.name) + "</b>: " + esc(d.desc));
+  } else if(d.kind === "clearScenario"){
+    hint(G.scenario
+      ? "<b>Dissipar o Campo</b> (1 Fé): retira o cenário <b>" + esc(defOf(G.scenario).name) +
+        "</b> e o bônus de +3/+3 de todo mundo. Toque no botão Dissipar cenário."
+      : "<b>Dissipar o Campo</b>: não há cenário ativo para retirar. Guarde a carta para quando o oponente mudar o campo. A carta não foi gasta.");
   } else if(d.kind === "reviveMonster"){
-    var monsters = ownSubmundoMonsters("player");
+    var monsters = ownSubmundoChars("player");
     if(!monsters.length){
-      hint("<b>Ressurreição</b>: nenhum monstro seu no Submundo ainda — ela só traz monstros do seu lado. Guarde a carta para quando um monstro seu cair. A carta não foi gasta.");
+      hint("<b>Ressurreição</b>: nenhuma carta sua no Submundo ainda — ela só traz cartas do seu lado. Guarde a carta para quando uma carta sua cair. A carta não foi gasta.");
     } else if(fieldChars("player").length >= 3){
-      hint("<b>Ressurreição</b>: seu campo está cheio. Sacrifique ou perca uma carta para abrir espaço antes de trazer um monstro de volta. A carta não foi gasta.");
+      hint("<b>Ressurreição</b>: seu campo está cheio. Sacrifique ou perca uma carta para abrir espaço antes de trazer uma carta de volta. A carta não foi gasta.");
     } else {
       /* Jogável: tocar na carta já abre a escolha do monstro. Antes ela
          só jogava pelo botão "Usar Ressurreição" da barra de ação, que
@@ -331,7 +336,7 @@ function onHandCard(idx){
       G.pending = (typeof ONLINE !== "undefined" && ONLINE.active)
         ? {type: "command-submundo", handUid: inst.uid, cmdId: d.id}
         : {type: "command-submundo", handIdx: idx, cmdId: d.id};
-      hint("<b>Ressurreição</b> (" + d.cost + " Fé): escolha um monstro do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia. Para desistir, feche o painel e toque em Cancelar.");
+      hint("<b>Ressurreição</b> (" + d.cost + " Fé): escolha qualquer carta do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela. Para desistir, feche o painel e toque em Cancelar.");
       render();
       $("#overlay-submundo").classList.add("open");
       return;
@@ -411,7 +416,8 @@ function onFieldCard(side, slot){
   if(side === "player" && G.selectedHand !== null && !G.pending &&
      defOf(G.player.hand[G.selectedHand]).type === "comando" &&
      defOf(G.player.hand[G.selectedHand]).kind !== "inspire" &&
-     defOf(G.player.hand[G.selectedHand]).kind !== "reviveMonster"){
+     defOf(G.player.hand[G.selectedHand]).kind !== "reviveMonster" &&
+     defOf(G.player.hand[G.selectedHand]).kind !== "clearScenario"){
     var handIdx = G.selectedHand;
     var cmd = defOf(G.player.hand[handIdx]);
     if(cmd.cost > G.player.fe){ hint("Fé insuficiente para <b>" + esc(cmd.name) + "</b>."); render(); return; }
@@ -575,14 +581,30 @@ function doPlayInspire(){
   hint("<b>Inspirar Tropas</b> ativo: todos os seus personagens ganharam +1 de ATQ permanente — a miniatura do comando ficou no canto inferior de cada carta. Fé restante: <b>" + G.player.fe + "</b>.");
   render();
 }
+function doPlayDissipar(){
+  var idx = G.selectedHand;
+  if(idx === null) return;
+  var d = defOf(G.player.hand[idx]);
+  if(d.kind !== "clearScenario") return;
+  if(d.cost > G.player.fe){ hint("Fé insuficiente para <b>Dissipar o Campo</b>."); render(); return; }
+  if(!G.scenario){
+    hint("<b>Dissipar o Campo</b>: não há cenário ativo para retirar. A carta não foi gasta.");
+    render(); return;
+  }
+  consumeHandCard("player", idx);
+  clearSelection();
+  clearScenario("player");
+  hint(defaultHint());
+  render();
+}
 function doPlayRessurreicao(){
   var idx = G.selectedHand;
   if(idx === null) return;
   var d = defOf(G.player.hand[idx]);
   if(d.kind !== "reviveMonster") return;
   if(d.cost > G.player.fe){ hint("Fé insuficiente para <b>Ressurreição</b>."); render(); return; }
-  if(!ownSubmundoMonsters("player").length){
-    hint("<b>Ressurreição</b> não pode ser usada agora: nenhum monstro seu no Submundo. A carta não foi gasta.");
+  if(!ownSubmundoChars("player").length){
+    hint("<b>Ressurreição</b> não pode ser usada agora: nenhuma carta sua no Submundo. A carta não foi gasta.");
     render(); return;
   }
   if(fieldChars("player").length >= 3){
@@ -591,7 +613,7 @@ function doPlayRessurreicao(){
   }
   G.selectedHand = null;
   G.pending = {type: "command-submundo", handIdx: idx, cmdId: d.id};
-  hint("<b>Ressurreição</b>: escolha um monstro do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia.");
+  hint("<b>Ressurreição</b>: escolha qualquer carta do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela.");
   render();
   $("#overlay-submundo").classList.add("open");
 }
@@ -774,10 +796,24 @@ function aiAbilityWorth(caster){
 }
 async function aiUseOneCommand(){
   var hand = G.enemy.hand;
-  /* Ressurreição: traz o monstro mais caro do próprio Submundo */
+  /* Dissipar o Campo: se o cenário buffa mais o jogador que a máquina,
+     ela retira o cenário (1 Fé) antes de qualquer outro comando */
+  var dissIdx = aiHandIdx(function(d){ return d.kind === "clearScenario" && d.cost <= G.enemy.fe; });
+  if(dissIdx >= 0 && G.scenario){
+    var aff = defOf(G.scenario).aff;
+    var mineBuff = fieldChars("enemy").filter(function(c){ return defOf(c).aff === aff; }).length;
+    var theirBuff = fieldChars("player").filter(function(c){ return defOf(c).aff === aff; }).length;
+    if(theirBuff > mineBuff){
+      consumeHandCard("enemy", dissIdx);
+      clearScenario("enemy");
+      render();
+      return true;
+    }
+  }
+  /* Ressurreição: traz a carta mais cara do próprio Submundo (só paga os 5 dela) */
   var ressIdx = aiHandIdx(function(d){ return d.kind === "reviveMonster" && d.cost <= G.enemy.fe; });
-  if(ressIdx >= 0 && fieldChars("enemy").length < 3 && ownSubmundoMonsters("enemy").length){
-    var monster = ownSubmundoMonsters("enemy").slice()
+  if(ressIdx >= 0 && fieldChars("enemy").length < 3 && ownSubmundoChars("enemy").length){
+    var monster = ownSubmundoChars("enemy").slice()
       .sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
     consumeHandCard("enemy", ressIdx);
     if(reviveFromSubmundo("enemy", "enemy", monster))
@@ -1277,7 +1313,12 @@ function openCardDetail(defId, inst, side){
       "<p><b>ATQ " + d.atk + " · DEF " + d.def + " · Vida " + d.hp + "</b>" +
       (d.fly ? " · <b>Voa</b>: pode atacar a Glória mesmo com defensores em campo." : "") + "</p>" +
       "<p>Habilidade <b>" + esc(d.ability.name) + "</b>" + abilityState + ": " + esc(d.ability.desc) +
-      " Ela só começa a valer depois de jogar uma carta de Comando <b>Habilidade</b> sobre a carta (1× por turno), e dano de habilidade vai direto na vida, ignorando a DEF.</p>" +
+      " Ela só começa a valer depois de jogar uma carta de Comando <b>Habilidade</b> sobre a carta (1× por turno)." +
+      (["damageOne","damageAll"].indexOf(d.ability.kind) >= 0
+        ? " O dano dela é reduzido pela DEF do alvo, mínimo 1 — só o Devorar o Tempo do Cronos ignora a DEF."
+        : d.ability.kind === "tickDamageAll"
+          ? " Esse dano ignora a DEF: vai direto na vida."
+          : "") + "</p>" +
       (scen ? "<p>No cenário <b>" + esc(scen.name) + "</b>, ganha <b>+3 de ATQ e +3 de Vida</b> (vai para " +
         (d.atk + 3) + " de ATQ e " + (d.hp + 3) + " de Vida).</p>" : "") +
       "<p>" + (CAMPAIGN_CHARS.indexOf(d) >= 0
@@ -1513,6 +1554,9 @@ document.addEventListener("click", function(ev){
       break;
     case "play-inspire":
       doPlayInspire();
+      break;
+    case "play-dissipar":
+      doPlayDissipar();
       break;
     case "swap-card":
       doSwapCard();

@@ -1,5 +1,5 @@
 /* Teste local da lista de ajustes: layout é conferido no CSS/DOM,
-   aqui vão as regras (contra-ataque único, baralho de 44 espelhado,
+   aqui vão as regras (contra-ataque único, baralho de 46 espelhado,
    Ressurreição, Hades dos dois lados, sacrifício) no motor real. */
 const fs = require("fs");
 const path = require("path");
@@ -36,8 +36,10 @@ const parts = ["game1.js", "game2.js", "game3.js", path.join("lib", "server-part
 const expose = `
 module.exports.__test = {
   buildDuelDecks, commandDeckCards, makeCard, defOf, resolveAttack,
-  resolveAbility, sacrificeSummon, reviveFromSubmundo, ownSubmundoMonsters,
+  resolveAbility, sacrificeSummon, reviveFromSubmundo, ownSubmundoChars,
   newSide, ensurePlayableHand, drawCards, COMMANDS, ALL_DEFS,
+  clearScenario, applyScenario, audioStartGame, audioSetScenario, audioStopGame, SOUND,
+  dealDamage, continuousTicks, fxBackdropHTML, aiUseOneCommand,
   setG: function(g){ G = g; }, getG: function(){ return G; }
 };`;
 const m = new Module(path.join(root, "tools", "engine-test-runtime.js"), null);
@@ -58,18 +60,19 @@ function sameCounts(a, b){
   return JSON.stringify(ka) === JSON.stringify(kb) && ka.every(k => a[k] === b[k]);
 }
 
-/* 5) baralho de 44, ações espelhadas, personagens equilibrados */
+/* 5) baralho de 46, ações espelhadas, personagens equilibrados */
 for(let i = 0; i < 200; i++){
   const decks = T.buildDuelDecks();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 44, "baralho com 44 cartas");
+    ok(deck.length === 46, "baralho com 46 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     const cmds = deck.filter(c => T.defOf(c).type === "comando");
     const scens = deck.filter(c => T.defOf(c).type === "cenario");
-    ok(chars.length === 14 && cmds.length === 26 && scens.length === 4,
-      "14 personagens + 26 comandos + 4 cenários");
+    ok(chars.length === 14 && cmds.length === 28 && scens.length === 4,
+      "14 personagens + 28 comandos + 4 cenários");
     ok(cmds.filter(c => c.defId === "ressurreicao").length === 2, "2 Ressurreições por baralho");
+    ok(cmds.filter(c => c.defId === "dissipar").length === 2, "2 Dissipar o Campo por baralho");
     const buckets = [
       chars.filter(c => T.defOf(c).tier === "Titã").length,
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost <= 4).length,
@@ -77,9 +80,10 @@ for(let i = 0; i < 200; i++){
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost >= 7).length
     ];
     ok(JSON.stringify(buckets) === "[1,3,8,2]", "curva 1 titã/3 baratos/8 médios/2 caros: " + buckets);
-    /* pacotes de 11 distribuídos: nenhum trecho sem personagem */
-    for(let p = 0; p < 4; p++){
-      const packet = deck.slice(p * 11, p * 11 + 11);
+    /* pacotes 12/11/12/11 distribuídos: nenhum trecho sem personagem */
+    let off = 0;
+    for(const size of [12, 11, 12, 11]){
+      const packet = deck.slice(off, off + size); off += size;
       const pc = packet.filter(c => T.defOf(c).type === "personagem").length;
       ok(pc >= 3 && pc <= 4, "pacote com 3–4 personagens");
       ok(packet.filter(c => T.defOf(c).type === "cenario").length === 1, "1 cenário por pacote");
@@ -109,7 +113,7 @@ for(let i = 0; i < 200; i++){
 }
 /* campanha sem Ressurreição e tamanho anterior */
 const camp = T.commandDeckCards(true);
-ok(camp.length === 20 && !camp.some(c => c.defId === "ressurreicao"), "campanha: 20 comandos, sem Ressurreição");
+ok(camp.length === 22 && !camp.some(c => c.defId === "ressurreicao"), "campanha: 22 comandos, sem Ressurreição");
 
 function freshGame(){
   const g = { mode: "duel", turn: "player", round: 1, busy: false, over: false,
@@ -178,15 +182,15 @@ function freshGame(){
   try { act({ type: "revive", handUid: ress.uid, targetUid: rivalMonster.uid }); }
   catch(e){ threw = !!e.onlineError; }
   ok(threw, "Ressurreição recusa monstro do Submundo rival");
-  threw = false;
-  try { act({ type: "revive", handUid: ress.uid, targetUid: ownGod.uid }); }
-  catch(e){ threw = !!e.onlineError; }
-  ok(threw, "Ressurreição recusa deus (só monstros)");
-  g = act({ type: "revive", handUid: ress.uid, targetUid: ownMonster.uid });
+  /* qualquer personagem do próprio Submundo, mesmo deus caro, só os 5 dela */
+  g = act({ type: "revive", handUid: g.player.hand[0].uid, targetUid: ownGod.uid });
+  ok(g.player.field.some(c => c && c.uid === ownGod.uid), "Ressurreição traz deus do próprio Submundo");
+  ok(g.player.fe === 5, "deus de custo 7 trazido pagando só os 5 da Ressurreição");
+  g = act({ type: "revive", handUid: g.player.hand[0].uid, targetUid: ownMonster.uid });
   ok(g.player.field.some(c => c && c.uid === ownMonster.uid), "monstro voltou direto ao campo");
-  ok(g.player.field.filter(Boolean)[0].hp === T.defOf(ownMonster).hp, "monstro voltou com vida cheia");
-  ok(g.player.fe === 7, "custou 3 de Fé");
-  ok(g.player.hand.length === 1, "carta de Ressurreição foi consumida");
+  ok(g.player.field.filter(c => c && c.uid === ownMonster.uid)[0].hp === T.defOf(ownMonster).hp, "monstro voltou com vida cheia");
+  ok(g.player.fe === 0, "segunda Ressurreição custou só os 5 dela, com Fé insuficiente pro custo da carta trazida");
+  ok(g.player.hand.length === 0, "carta de Ressurreição foi consumida");
 }
 
 /* 7) sacrifício grátis via servidor e local */
@@ -213,4 +217,97 @@ function freshGame(){
   ok(g.player.hand.length === 0, "carta nova saiu da mão");
 }
 
-console.log("TESTE DE AJUSTES: OK (" + checks + " verificações)");
+
+/* 8) Dissipar o Campo via servidor: retira cenário, custa 1, sem cenário recusa */
+{
+  const room = { code: "ZEUS", swappedBy: { player: false, enemy: false }, freeAttack: null };
+  let state = E.createDuel();
+  E.restore(state);
+  let g = E.getG();
+  g.turn = "player"; g.player.fe = 5; g.player.maxFe = 5;
+  const diss = T.makeCard("dissipar");
+  const diss2 = T.makeCard("dissipar");
+  const poseidon = T.makeCard("poseidon"); poseidon.hp = T.defOf(poseidon).hp + 3;
+  g.player.hand = [diss, diss2];
+  g.player.field = [poseidon, null, null];
+  g.scenario = T.makeCard("oceano");
+  state = E.serialize();
+  function act2(action){
+    E.restore(state);
+    E.apply("player", action, room);
+    state = E.serialize();
+    E.restore(state);
+    return E.getG();
+  }
+  g = act2({ type: "clearScenario", handUid: diss.uid });
+  ok(!g.scenario, "cenário retirado do campo");
+  ok(g.player.fe === 4, "Dissipar custou 1 de Fé");
+  ok(g.player.field[0].hp === T.defOf(poseidon).hp, "bônus de +3 de vida removido junto");
+  ok(g.player.hand.length === 1, "carta Dissipar foi consumida");
+  let threw2 = false;
+  try { act2({ type: "clearScenario", handUid: diss2.uid }); }
+  catch(e){ threw2 = !!e.onlineError; }
+  ok(threw2, "sem cenário ativo, servidor recusa e não gasta a carta");
+  E.restore(state);
+  ok(E.getG().player.hand.length === 1, "carta continua na mão após recusa");
+}
+
+/* 9) tema sem cenário: toca sem cenário, pausa com cenário, volta ao retirar */
+{
+  const made = [];
+  global.Audio = class {
+    constructor(){ this.paused = true; this.volume = 0; this.currentTime = 0; this.duration = 176; made.push(this); }
+    play(){ this.paused = false; return Promise.resolve(); }
+    pause(){ this.paused = true; }
+  };
+  T.SOUND.on = true;
+  T.audioStartGame(null);
+  ok(made.length === 2 && made.some(a => !a.paused), "tema tocando sem cenário");
+  ok(made[0].src === "assets/tema-sem-cenario.mp3", "tema é o arquivo enviado");
+  T.audioSetScenario("oceano");
+  ok(made.every(a => a.paused || a.volume < 0.16), "tema saindo ao entrar cenário");
+  T.audioSetScenario(null);
+  ok(made.some(a => !a.paused), "tema volta ao retirar o cenário");
+  T.audioStopGame();
+  T.SOUND.on = false;
+  delete global.Audio;
+}
+
+
+/* 10) dano de habilidade reduzido pela DEF; Cronos ignora; fundo = arte do cenário */
+{
+  const g = freshGame();
+  const ciclope = T.makeCard("ciclope"); ciclope.hp = 13;
+  const atlas = T.makeCard("atlas"); atlas.hp = 24; /* DEF 9 */
+  const teseu = T.makeCard("teseu"); teseu.hp = 13; /* DEF 4 */
+  g.player.field[0] = ciclope; g.enemy.field[0] = atlas; g.enemy.field[1] = teseu;
+  T.resolveAbility(ciclope, teseu); /* Pedrada 6 - DEF 4 = 2 */
+  ok(teseu.hp === 11, "Pedrada 6 contra DEF 4 causou 2");
+  ciclope.abilityUsed = false;
+  T.resolveAbility(ciclope, atlas); /* 6 - 9 -> mínimo 1 */
+  ok(atlas.hp === 23, "Pedrada contra DEF 9 causou o mínimo 1");
+  const cronos = T.makeCard("cronos"); cronos.hp = 26; cronos.tickOn = true;
+  g.player.field[0] = cronos;
+  T.continuousTicks("player"); /* 2 direto, ignorando DEF 9 e 4 */
+  ok(atlas.hp === 21 && teseu.hp === 9, "Devorar o Tempo ignora a DEF (2 cheio em todos)");
+  ok(T.fxBackdropHTML("oceano").includes('class="fx-scen-art" src="assets/cards/oceano.webp"'),
+     "fundo do tabuleiro é a arte da carta de cenário");
+  ok(T.fxBackdropHTML(null) === "", "sem cenário, fundo neutro");
+}
+
+
+/* 11) IA dissipa cenário que favorece o jogador */
+(async function(){
+  const g = freshGame();
+  g.turn = "enemy"; g.enemy.fe = 5;
+  const poseidon = T.makeCard("poseidon"); poseidon.hp = 22;
+  const teseu = T.makeCard("teseu"); teseu.hp = 13;
+  g.player.field[0] = poseidon; g.enemy.field[0] = teseu;
+  g.scenario = T.makeCard("oceano");
+  g.enemy.hand = [T.makeCard("dissipar")];
+  const acted = await T.aiUseOneCommand();
+  ok(acted && !g.scenario, "IA retirou o Oceano que buffava só o jogador");
+  ok(g.enemy.fe === 4, "IA pagou 1 de Fé no Dissipar");
+  ok(poseidon.hp === 19, "Poseidon perdeu o +3 de vida do cenário");
+  console.log("TESTE DE AJUSTES: OK (" + checks + " verificações)");
+})().catch(e => { console.error(e); process.exit(1); });

@@ -421,6 +421,9 @@ function scheduleOrpheusStep(step, bar, t, cfg){
 }
 function scheduleStep(step, bar, t){
   var scen = SOUND.scenario;
+  /* sem cenário quem toca é o tema do Mateus (arquivo em loop);
+     a marcha sintetizada só entra com cenário ativo */
+  if(!scen) return;
   var cfg = MUSIC[scen] || MUSIC.base;
   if(cfg.orpheus){ scheduleOrpheusStep(step, bar, t, cfg); return; }
   var root = MUSIC_ROOTS[bar % 4];
@@ -504,6 +507,69 @@ function setLamentLevel(on, fade){
   g.setValueAtTime(g.value, t);
   g.linearRampToValueAtTime(on ? 1 : 0, t + (fade || 1.4));
 }
+
+/* ---------- tema sem cenário (áudio que o Mateus mandou) ----------
+   Toca em loop, bem baixinho, só enquanto NÃO há cenário ativo.
+   Dois <audio> alternando com crossfade de 2,5s no fim da faixa,
+   pra emenda do loop não dar corte seco. Carrega sob demanda
+   (preload none) e só começa dentro de gesto do jogador, como o
+   resto do som. Ao entrar um cenário, pausa guardando o ponto;
+   ao retirar o cenário, volta de onde estava. */
+var THEME_SRC = "assets/tema-sem-cenario.mp3";
+var THEME_VOL = 0.16;
+function themeEls(){
+  if(SOUND.themeEls) return SOUND.themeEls;
+  if(typeof Audio === "undefined") return null;
+  SOUND.themeEls = [0, 1].map(function(){
+    var a = new Audio();
+    a.preload = "none";
+    a.src = THEME_SRC;
+    a.volume = 0;
+    return a;
+  });
+  SOUND.themeIdx = 0;
+  return SOUND.themeEls;
+}
+function themeFadeTo(el, target, ms){
+  var from = el.volume, start = Date.now();
+  if(el.__fadeTimer) clearInterval(el.__fadeTimer);
+  el.__fadeTimer = setInterval(function(){
+    var k = Math.min(1, (Date.now() - start) / ms);
+    el.volume = Math.max(0, Math.min(1, from + (target - from) * k));
+    if(k >= 1){ clearInterval(el.__fadeTimer); el.__fadeTimer = null;
+      if(target === 0) el.pause(); }
+  }, 60);
+}
+function themeWatch(){
+  var els = SOUND.themeEls;
+  if(!els || !SOUND.playing || SOUND.scenario) return;
+  var cur = els[SOUND.themeIdx], nxt = els[1 - SOUND.themeIdx];
+  if(cur.duration && isFinite(cur.duration) &&
+     cur.currentTime >= cur.duration - 2.5 && nxt.paused){
+    nxt.currentTime = 0;
+    nxt.volume = 0;
+    var p = nxt.play(); if(p && p.catch) p.catch(function(){});
+    themeFadeTo(nxt, THEME_VOL, 2500);
+    themeFadeTo(cur, 0, 2500);
+    SOUND.themeIdx = 1 - SOUND.themeIdx;
+  }
+}
+function themeSync(){
+  var els = themeEls();
+  if(!els) return;
+  var want = SOUND.on && SOUND.playing && !SOUND.scenario;
+  if(want){
+    var cur = els[SOUND.themeIdx];
+    if(cur.paused){
+      var p = cur.play(); if(p && p.catch) p.catch(function(){});
+    }
+    themeFadeTo(cur, THEME_VOL, 1200);
+    if(!SOUND.themeTimer) SOUND.themeTimer = setInterval(themeWatch, 400);
+  } else {
+    els.forEach(function(a){ if(!a.paused) themeFadeTo(a, 0, 900); });
+    if(SOUND.themeTimer){ clearInterval(SOUND.themeTimer); SOUND.themeTimer = null; }
+  }
+}
 function audioSetScenario(scen){
   /* ao descer pro Submundo, o lamento começa do início da frase */
   if(scen === "submundo-cen" && SOUND.scenario !== scen && SOUND.playing){
@@ -513,10 +579,12 @@ function audioSetScenario(scen){
   setLamentLevel(scen === "submundo-cen", scen === "submundo-cen" ? 2.2 : 1.2);
   if(SOUND.on && SOUND.playing && SOUND.ctx && SOUND.ambScenario !== scen)
     startAmbience(scen);
+  themeSync();
 }
 function audioStartGame(scen){
   SOUND.scenario = scen;
-  if(!SOUND.on || !ensureAudio()) return;
+  if(!SOUND.on) return;
+  var hasCtx = ensureAudio(); /* sem WebAudio, o tema em arquivo ainda toca */
   /* garante o volume: se um dia o botão desligou, o master ficou em 0 */
   if(SOUND.master && SOUND.master.gain.value < 0.5){
     var tg = SOUND.ctx.currentTime;
@@ -528,11 +596,15 @@ function audioStartGame(scen){
   if(!SOUND.playing){
     SOUND.playing = true;
     SOUND.step = 0; SOUND.bar = 0;
-    SOUND.nextTime = SOUND.ctx.currentTime + 0.08;
-    SOUND.timer = setInterval(audioScheduler, 240);
-    audioScheduler();
+    if(hasCtx){
+      SOUND.nextTime = SOUND.ctx.currentTime + 0.08;
+      SOUND.timer = setInterval(audioScheduler, 240);
+      audioScheduler();
+    }
   }
-  if(SOUND.ambScenario !== scen || !SOUND.ambNodes) startAmbience(scen);
+  if(hasCtx && (SOUND.ambScenario !== scen || !SOUND.ambNodes)) startAmbience(scen);
+  themeSync();
+  if(!hasCtx) return;
   /* contexto nasceu suspenso (sem gesto ainda): quando o navegador
      liberar, a trilha recomeça do ponto certo, sem precisar alternar
      o botão de som */
@@ -553,20 +625,24 @@ function audioStartGame(scen){
    ao alternar o botão. */
 function primeAudioFromGesture(){
   if(!SOUND.on) return;
-  if(!ensureAudio()) return;
-  if(SOUND.ctx.state === "suspended") SOUND.ctx.resume().catch(function(){});
+  var hasCtx = ensureAudio();
+  if(hasCtx && SOUND.ctx.state === "suspended") SOUND.ctx.resume().catch(function(){});
   var boardOpen = document.getElementById("screen-board") &&
     document.getElementById("screen-board").classList.contains("active");
   if(G && boardOpen && !SOUND.playing) audioStartGame(currentScenarioId());
   else if(G && boardOpen && SOUND.playing){
-    SOUND.nextTime = Math.max(SOUND.nextTime, SOUND.ctx.currentTime + 0.05);
-    audioScheduler();
+    if(hasCtx){
+      SOUND.nextTime = Math.max(SOUND.nextTime, SOUND.ctx.currentTime + 0.05);
+      audioScheduler();
+    }
+    themeSync();
   }
 }
 document.addEventListener("pointerdown", primeAudioFromGesture, true);
 document.addEventListener("keydown", primeAudioFromGesture, true);
 function audioStopGame(){
   SOUND.playing = false;
+  themeSync();
   setLamentLevel(false, 0.9);
   if(SOUND.timer){ clearInterval(SOUND.timer); SOUND.timer = null; }
   if(SOUND.ctx) stopAmbience();
@@ -594,11 +670,15 @@ function toggleSound(){
   }
 }
 document.addEventListener("visibilitychange", function(){
-  if(!SOUND.ctx) return;
-  if(document.hidden){ if(SOUND.playing) SOUND.ctx.suspend(); }
-  else if(SOUND.on && SOUND.playing){
-    SOUND.ctx.resume();
-    SOUND.nextTime = SOUND.ctx.currentTime + 0.08;
+  if(document.hidden){
+    if(SOUND.themeEls) SOUND.themeEls.forEach(function(a){ a.pause(); });
+    if(SOUND.ctx && SOUND.playing) SOUND.ctx.suspend();
+  } else if(SOUND.on && SOUND.playing){
+    if(SOUND.ctx){
+      SOUND.ctx.resume();
+      SOUND.nextTime = SOUND.ctx.currentTime + 0.08;
+    }
+    themeSync();
   }
 });
 /* ---------- efeitos curtos ---------- */
@@ -634,6 +714,12 @@ function sfxAbility(){
 function sfxScenario(scen){
   if(!sfxReady()) return;
   var t = SOUND.ctx.currentTime;
+  if(!scen){
+    /* dissipar: vento varrendo o campo e um sino limpo no fim */
+    noiseHit(t, 1.4, "bandpass", 500, 2400, 0.05, 0.7, 0.25, SOUND.sfx);
+    bellNote(69, t + 0.55, 0.035);
+    return;
+  }
   if(scen === "submundo-cen"){
     /* descer pro Submundo não tem fanfarra: só um sino abafado e a
        primeira corda grave da lira, bem baixinhos, enquanto o
@@ -698,16 +784,20 @@ function sfxDefeat(){
    no Olimpo, o portão e o rio do Submundo, lanças e escudos no Campo de
    Batalha, árvores na Floresta Sagrada e o vulcão no Monte Etna. */
 function fxBackdropHTML(scenId){
+  /* fundo do tabuleiro = imagem da carta de cenário ativa, atrás de
+     tudo e escurecida (CSS .fx-scen-art); sem cenário, fundo neutro */
+  var art = scenId ? '<img class="fx-scen-art" src="assets/cards/' + scenId +
+    '.webp" alt="" aria-hidden="true">' : "";
   switch(scenId){
     case "oceano":
-      return '<span class="fx-glow-disc" style="top:-90px;left:50%;width:420px;height:420px;transform:translateX(-50%);background:radial-gradient(circle,rgba(190,240,255,.4),rgba(190,240,255,0) 68%)"></span>' +
+      return art + '<span class="fx-glow-disc" style="top:-90px;left:50%;width:420px;height:420px;transform:translateX(-50%);background:radial-gradient(circle,rgba(190,240,255,.4),rgba(190,240,255,0) 68%)"></span>' +
         '<span class="fx-band fx-waveband" style="top:4%;opacity:.34;--d:15s"></span>' +
         '<span class="fx-band fx-waveband rev" style="top:24%;opacity:.44;--d:12s"></span>' +
         '<span class="fx-band fx-waveband" style="top:45%;opacity:.52;--d:10s"></span>' +
         '<span class="fx-band fx-waveband rev" style="top:66%;opacity:.6;--d:8.5s"></span>' +
         '<span class="fx-band fx-waveband" style="top:86%;opacity:.7;--d:7s"></span>';
     case "olimpo":
-      return '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      return art + '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
         '<g fill="rgba(226,238,255,.34)"><path d="M500 210 660 300H340Z"/><rect x="352" y="312" width="296" height="20"/>' +
         '<rect x="372" y="344" width="26" height="150"/><rect x="428" y="344" width="26" height="150"/>' +
         '<rect x="487" y="344" width="26" height="150"/><rect x="546" y="344" width="26" height="150"/>' +
@@ -719,7 +809,7 @@ function fxBackdropHTML(scenId){
         '<span class="fx-band fx-cloudbank dark" style="top:55%;opacity:.66;--d:19s;--dl:-8s"></span>' +
         '<span class="fx-band fx-cloudbank" style="top:82%;opacity:.75;--d:11s;--dl:-2s"></span>';
     case "submundo-cen":
-      return '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      return art + '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
         '<circle cx="770" cy="215" r="105" fill="rgba(220,232,255,.34)"/><circle cx="735" cy="190" r="92" fill="rgba(24,15,51,.55)"/>' +
         '<g fill="rgba(12,8,30,.66)"><rect x="268" y="520" width="74" height="760"/><rect x="658" y="520" width="74" height="760"/>' +
         '<path d="M238 540a262 262 0 0 1 524 0v70H640a140 140 0 0 0-280 0H238Z"/>' +
@@ -729,7 +819,7 @@ function fxBackdropHTML(scenId){
         '<path d="M0 1310Q125 1258 250 1310T500 1310T750 1310T1000 1310V1400H0Z" fill="rgba(64,170,190,.3)"/>' +
         '<path d="M0 1348Q125 1306 250 1348T500 1348T750 1348T1000 1348V1400H0Z" fill="rgba(90,200,215,.26)"/></svg>';
     case "batalha":
-      return '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      return art + '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
         '<circle cx="500" cy="330" r="190" fill="rgba(255,176,102,.3)"/><circle cx="500" cy="330" r="132" fill="rgba(255,205,140,.3)"/>' +
         '<g stroke="rgba(240,226,200,.42)" stroke-width="17" stroke-linecap="round">' +
         '<path d="M150 1180 800 330"/><path d="M850 1180 200 330"/></g>' +
@@ -743,7 +833,7 @@ function fxBackdropHTML(scenId){
         '<span class="fx-band fx-dustband" style="top:34%;--d:15s"></span>' +
         '<span class="fx-band fx-dustband" style="top:68%;opacity:.85;--d:12s;--dl:-5s"></span>';
     case "floresta":
-      return '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      return art + '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
         '<g fill="rgba(8,34,20,.62)"><ellipse cx="130" cy="120" rx="270" ry="150"/><ellipse cx="500" cy="70" rx="330" ry="160"/>' +
         '<ellipse cx="870" cy="120" rx="270" ry="150"/><ellipse cx="320" cy="215" rx="210" ry="110"/><ellipse cx="690" cy="215" rx="210" ry="110"/></g>' +
         '<g fill="rgba(6,28,17,.66)"><path d="M96 1400 126 330h44l26 1070Z"/><path d="M806 1400 836 330h44l26 1070Z"/>' +
@@ -755,7 +845,7 @@ function fxBackdropHTML(scenId){
         '<ellipse cx="500" cy="360" rx="170" ry="92" opacity=".7"/></g>' +
         '<path d="M0 1400v-70l36-86 22 66 40-104 24 84 42-70 26 62 44-96 24 80 42-64 28 70 44-100 24 84 42-66 28 72 44-92 24 78 42-62 28 68 44-98 24 82 42-64 28 70 40-88 22 76 38-58v118Z" fill="rgba(10,44,26,.68)"/></svg>';
     case "etna":
-      return '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      return art + '<svg class="scene" viewBox="0 0 1000 1400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
         '<g fill="rgba(84,70,64,.4)"><ellipse cx="500" cy="300" rx="120" ry="62"/><ellipse cx="560" cy="228" rx="150" ry="72"/>' +
         '<ellipse cx="640" cy="150" rx="185" ry="80"/><ellipse cx="430" cy="180" rx="120" ry="58"/></g>' +
         '<path d="M60 1400 392 520h216l332 880Z" fill="rgba(30,13,6,.66)"/>' +
@@ -879,7 +969,7 @@ function render(){
 /* ================= BARALHOS ================= */
 function commandDeckCards(campaign){
   /* Duelo: composição espelhada nos dois lados (count acima), incluindo
-     2 Ressurreições por baralho. Campanha: composição anterior, com
+     2 Ressurreições e 2 Dissipar o Campo por baralho. Campanha: composição anterior, com
      2 a menos de Ataque e de Habilidade e sem Ressurreição (o grupo
      caído não vai para o Submundo, então ela não teria alvo). */
   var cards = [];
@@ -903,11 +993,12 @@ function scenarioCards(n, copies, chosen){
   return cards;
 }
 function buildDuelDecks(){
-  /* Baralho de 44: 14 personagens + 26 comandos + 4 cenários.
+  /* Baralho de 46: 14 personagens + 28 comandos + 4 cenários.
      Personagens divididos em pares de custo/força parecidos, um de
      cada par para cada lado: 1 titã, 3 baratos (custo até 4),
      8 médios (5–6) e 2 caros (7+) para cada um. Comandos espelhados
-     (mesma composição dos dois lados, incluindo 2 Ressurreições) e o
+     (mesma composição dos dois lados, incluindo 2 Ressurreições e
+     2 Dissipar o Campo) e o
      mesmo conjunto de 4 cenários. O baralho é montado em 4 pacotes
      de 11 cartas com personagens/ações/cenário distribuídos em cada
      pacote, para nenhum lado passar a partida sem personagem na mão
@@ -935,16 +1026,17 @@ function buildDuelDecks(){
     var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
     var cmdCards = shuffle(commandDeckCards());
     var scenCards = shuffle(scenarioCards(4, 1, scenSet));
-    /* 4 pacotes de 11: personagens 4/3/4/3, cenário 1 em cada,
-       comandos completando (6/7/6/7). O último pacote do array é o
-       topo do baralho (a compra tira do fim), então a mão inicial
-       também nasce misturada. */
+    /* 4 pacotes (12/11/12/11 = 46): personagens 4/3/4/3, cenário 1
+       em cada, comandos completando (7 em cada pacote). O último
+       pacote do array é o topo do baralho (a compra tira do fim),
+       então a mão inicial também nasce misturada. */
     var charCounts = [4, 3, 4, 3];
+    var packetSizes = [12, 11, 12, 11];
     var packets = [];
     for(var p = 0; p < 4; p++){
       var packet = charCards.splice(0, charCounts[p])
         .concat(scenCards.splice(0, 1));
-      packet = packet.concat(cmdCards.splice(0, 11 - packet.length));
+      packet = packet.concat(cmdCards.splice(0, packetSizes[p] - packet.length));
       packets.push(shuffle(packet));
     }
     return packets[0].concat(packets[1], packets[2], packets[3]);
@@ -1129,14 +1221,18 @@ function removeAndRegisterDeath(inst, side){
   }
   render();
 }
-/* Dano: ataque desconta a DEF antes de chegar aqui; dano de habilidade já
-   vem direto na vida. Desvio (Aquiles) e devolução (Odisseu) interceptam
-   ataque, habilidade direta e contra-ataque — não o dano contínuo. */
+/* Dano: ataque desconta a DEF antes de chegar aqui; dano de habilidade
+   também é reduzido pela DEF do alvo (mínimo 1), exceto quando vem com
+   ignoreDef — só o Devorar o Tempo do Cronos (kind "dot"). Contra-ataque
+   continua cheio. Desvio (Aquiles) e devolução (Odisseu) interceptam
+   ataque, habilidade e contra-ataque — não o dano contínuo do Cronos. */
 function dealDamage(target, amount, opts){
   opts = opts || {};
   var source = opts.source || null;
   var kind = opts.kind || "ability";
   if(!target || amount <= 0) return 0;
+  if(kind === "ability" && !opts.ignoreDef)
+    amount = Math.max(1, amount - effDef(target));
   if(kind === "attack" || kind === "ability" || kind === "counter"){
     if(target.dodgeReady){
       target.dodgeReady = false;
@@ -1252,6 +1348,27 @@ function applyScenario(cardInst, side){
     if(isBuffed(inst)) spawnFloat(inst.uid, "+3/+3", "info");
   });
 }
+/* Retira o cenário ativo (carta Dissipar o Campo): quem tinha o
+   bônus perde os +3 de vida (mínimo 1, igual à troca de cenário),
+   o campo volta a neutro e o tema sem cenário volta a tocar. */
+function clearScenario(side){
+  if(!G.scenario) return false;
+  var old = G.scenario;
+  var oldAff = defOf(old).aff;
+  G.scenario = null;
+  ["player","enemy"].forEach(function(s){
+    fieldChars(s).forEach(function(inst){
+      if(defOf(inst).aff === oldAff) inst.hp = Math.max(1, inst.hp - 3);
+    });
+  });
+  G[side].discard.push(old);
+  logMsg((side === "player" ? "Você dissipou" : "O oponente dissipou") +
+    " o cenário <b>" + esc(defOf(old).name) + "</b>: o campo voltou a ficar neutro, sem bônus para ninguém.");
+  sfxScenario(null);
+  audioSetScenario(null);
+  render();
+  return true;
+}
 function summon(side, handIdx, slot){
   var p = G[side];
   var inst = p.hand[handIdx];
@@ -1268,7 +1385,7 @@ function summon(side, handIdx, slot){
 }
 /* Traz uma carta de um Submundo (fromSide) para o campo de `side`,
    com a vida cheia. Usado por Hades (qualquer lado, qualquer carta)
-   e pela Ressurreição (só monstros do próprio lado). */
+   e pela Ressurreição (qualquer personagem do próprio lado, só os 5 de Fé dela). */
 function reviveFromSubmundo(side, fromSide, inst){
   var pile = G[fromSide].submundo || [];
   var at = pile.indexOf(inst);
@@ -1281,8 +1398,11 @@ function reviveFromSubmundo(side, fromSide, inst){
   render(); spawnFloat(inst.uid, "Voltou!", "heal");
   return true;
 }
-function ownSubmundoMonsters(side){
-  return (G[side].submundo || []).filter(function(c){ return defOf(c).tier === "Monstro"; });
+/* Ressurreição: qualquer personagem do próprio Submundo (deus, titã,
+   herói ou monstro), sem cobrar nem exigir o custo da carta trazida —
+   só os 5 de Fé da própria Ressurreição. */
+function ownSubmundoChars(side){
+  return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "personagem"; });
 }
 /* Sacrificar para substituir: a carta do campo vai para o Submundo
    (sem disparar habilidades de queda) e a nova entra no mesmo lugar.
