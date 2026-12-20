@@ -318,11 +318,24 @@ function onHandCard(idx){
     hint("<b>" + esc(d.name) + "</b>: " + esc(d.desc));
   } else if(d.kind === "reviveMonster"){
     var monsters = ownSubmundoMonsters("player");
-    hint(!monsters.length
-      ? "<b>Ressurreição</b>: nenhum monstro seu no Submundo ainda — ela só traz monstros do seu lado. Guarde a carta para quando um monstro seu cair."
-      : fieldChars("player").length >= 3
-        ? "<b>Ressurreição</b>: seu campo está cheio. Sacrifique ou perca uma carta para abrir espaço antes de trazer um monstro de volta."
-        : "<b>Ressurreição</b> (" + d.cost + " Fé): toque no botão Usar Ressurreição e escolha um monstro do seu Submundo para voltar direto ao campo, com a vida cheia.");
+    if(!monsters.length){
+      hint("<b>Ressurreição</b>: nenhum monstro seu no Submundo ainda — ela só traz monstros do seu lado. Guarde a carta para quando um monstro seu cair. A carta não foi gasta.");
+    } else if(fieldChars("player").length >= 3){
+      hint("<b>Ressurreição</b>: seu campo está cheio. Sacrifique ou perca uma carta para abrir espaço antes de trazer um monstro de volta. A carta não foi gasta.");
+    } else {
+      /* Jogável: tocar na carta já abre a escolha do monstro. Antes ela
+         só jogava pelo botão "Usar Ressurreição" da barra de ação, que
+         no celular ficava fora da tela (barra com rolagem lateral) —
+         na prática a carta parecia não funcionar. */
+      G.selectedHand = null;
+      G.pending = (typeof ONLINE !== "undefined" && ONLINE.active)
+        ? {type: "command-submundo", handUid: inst.uid, cmdId: d.id}
+        : {type: "command-submundo", handIdx: idx, cmdId: d.id};
+      hint("<b>Ressurreição</b> (" + d.cost + " Fé): escolha um monstro do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia. Para desistir, feche o painel e toque em Cancelar.");
+      render();
+      $("#overlay-submundo").classList.add("open");
+      return;
+    }
   } else if(d.kind === "attack"){
     hint("<b>" + esc(d.name) + "</b> (" + d.cost + " Fé): clique no personagem seu que vai atacar.");
   } else if(d.kind === "ability"){
@@ -1233,9 +1246,6 @@ function openCardDetail(defId, inst, side){
       " · Vida " + inst.hp + "/" + effMaxHp(inst) +
       (isBuffed(inst) ? " (com o +3/+3 do cenário)" : "") +
       (inst.stunned > 0 ? " · <b>atordoada</b> neste turno" : "") + ".</p>" +
-      (armedLabels(inst).length
-        ? "<p>Habilidade em campo: <b>" + armedLabels(inst).map(esc).join("; ") + "</b>.</p>"
-        : "") +
       (onCard.length
         ? "<p>Comando" + (onCard.length > 1 ? "s" : "") + " na carta: " + onCard.map(function(c){
             return "<b>" + esc(ALL_DEFS[c.id].name) + "</b> (" + esc(c.detail) + ")";
@@ -1244,12 +1254,29 @@ function openCardDetail(defId, inst, side){
   }
   if(d.type === "personagem"){
     var scen = SCENARIOS.filter(function(x){ return x.aff === d.aff; })[0];
+    /* Estado da habilidade em campo entra uma vez só, junto do texto
+       completo dela — sem parágrafo separado repetindo o nome/efeito
+       (era a duplicação vista na Ártemis: "Luz da Lua ativa" + o texto
+       inteiro de novo). Vale para toda habilidade contínua/prontidão. */
+    var abilityState = "";
+    if(inst){
+      var armed = armedLabels(inst).filter(function(t){
+        return t.indexOf(d.ability.name) !== 0;
+      });
+      var continuous = ["tickHeal","tickDamageAll","auraSea","auraDef","scalingArm",
+        "dodgeArm","reflectArm","reviveArm","sacrificeArm","deathDefArm","deathDragArm"]
+        .indexOf(d.ability.kind) >= 0;
+      if(inst.auraOn || inst.tickOn) abilityState = " (<b>ativa em campo agora</b>)";
+      else if(inst.scalingReady) abilityState = " (<b>ativa em campo agora: +" + inst.scalingCount + " ATQ</b>)";
+      else if(armed.length) abilityState = " (<b>em campo agora: " + armed.map(esc).join("; ") + "</b>)";
+      else if(continuous) abilityState = " (<b>ainda não ativada em campo</b>)";
+    }
     info += "<p><b>" + esc(d.tier) + " " + esc(d.role || "") + " de " + esc(AFF[d.aff].label) + "</b> · " +
       (d.gender === "f" ? "fêmea" : "macho") + " · custa <b>" + d.cost +
       " de Fé</b> para invocar.</p>" +
       "<p><b>ATQ " + d.atk + " · DEF " + d.def + " · Vida " + d.hp + "</b>" +
       (d.fly ? " · <b>Voa</b>: pode atacar a Glória mesmo com defensores em campo." : "") + "</p>" +
-      "<p>Habilidade <b>" + esc(d.ability.name) + "</b>: " + esc(d.ability.desc) +
+      "<p>Habilidade <b>" + esc(d.ability.name) + "</b>" + abilityState + ": " + esc(d.ability.desc) +
       " Ela só começa a valer depois de jogar uma carta de Comando <b>Habilidade</b> sobre a carta (1× por turno), e dano de habilidade vai direto na vida, ignorando a DEF.</p>" +
       (scen ? "<p>No cenário <b>" + esc(scen.name) + "</b>, ganha <b>+3 de ATQ e +3 de Vida</b> (vai para " +
         (d.atk + 3) + " de ATQ e " + (d.hp + 3) + " de Vida).</p>" : "") +

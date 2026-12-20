@@ -626,11 +626,15 @@ function submundoHTML(){
           ? "Ressurreição: toque num monstro seu para ele voltar direto ao campo, com a vida cheia."
           : sub) + '</p>' + inner + '</div>';
   }
+  var rivalPile = pile("enemy", "Submundo rival", "Cartas do oponente derrotadas em batalha.");
+  var ownPile = pile("player", "Seu Submundo", G.mode === "campaign"
+    ? "Monstros derrotados vão para o Submundo rival; heróis caídos do grupo ficam caídos até serem revividos."
+    : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz um monstro seu daqui.");
+  /* Escolhendo monstro da Ressurreição, o seu Submundo vem primeiro —
+     no celular as pilhas empilham e o alvo não pode ficar abaixo da dobra */
+  var pickingRess = !!(G.pending && G.pending.type === "command-submundo");
   return '<div class="submundo-strip">' +
-    pile("enemy", "Submundo rival", "Cartas do oponente derrotadas em batalha.") +
-    pile("player", "Seu Submundo", G.mode === "campaign"
-      ? "Monstros derrotados vão para o Submundo rival; heróis caídos do grupo ficam caídos até serem revividos."
-      : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz um monstro seu daqui.") +
+    (pickingRess ? ownPile + rivalPile : rivalPile + ownPile) +
     '</div>';
 }
 function handHTML(){
@@ -689,27 +693,27 @@ function handHTML(){
     '</div></div>';
 }
 function actionBarHTML(){
-  var btns = "";
+  var btns = "", hasPrimary = false;
   var sel = G.selectedHand !== null ? G.player.hand[G.selectedHand] : null;
   if(G.pending && G.pending.type === "sacrifice" && G.turn === "player" && !G.busy && !G.over){
     var sacD = defOf(G.player.hand[G.pending.handIdx]);
     var victimD = defOf(G.player.field[G.pending.slot]);
-    btns += '<button class="btn" data-action="sacrifice-confirm">Sacrificar ' + esc(victimD.name) +
+    hasPrimary = true; btns += '<button class="btn" data-action="sacrifice-confirm">Sacrificar ' + esc(victimD.name) +
       ' e invocar ' + esc(sacD.name) + ' (' + sacD.cost + ' Fé)</button>';
   }
   if(sel && !G.pending && G.turn === "player" && !G.busy && !G.over){
     var d = defOf(sel);
-    if(d.type === "personagem" && fieldChars("player").length < 3) btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>';
-    if(d.type === "cenario") btns += '<button class="btn" data-action="play-scenario">Ativar cenário (' + d.cost + ' Fé)</button>';
-    if(d.type === "comando" && d.kind === "inspire") btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>';
-    if(d.type === "comando" && d.kind === "reviveMonster") btns += '<button class="btn" data-action="play-ressurreicao">Usar Ressurreição (' + d.cost + ' Fé)</button>';
+    if(d.type === "personagem" && fieldChars("player").length < 3){ hasPrimary = true; btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>'; }
+    if(d.type === "cenario"){ hasPrimary = true; btns += '<button class="btn" data-action="play-scenario">Ativar cenário (' + d.cost + ' Fé)</button>'; }
+    if(d.type === "comando" && d.kind === "inspire"){ hasPrimary = true; btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>'; }
+    if(d.type === "comando" && d.kind === "reviveMonster"){ hasPrimary = true; btns += '<button class="btn" data-action="play-ressurreicao">Usar Ressurreição (' + d.cost + ' Fé)</button>'; }
     if(!G.swapped) btns += '<button class="btn secondary" data-action="swap-card">Trocar esta carta</button>';
     btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   }
   if(G.pending) btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   var endDisabled = G.turn !== "player" || G.busy || G.over;
   btns += '<button class="btn danger" data-action="end-turn"' + (endDisabled ? " disabled" : "") + '>Encerrar turno</button>';
-  return '<div class="action-bar"><div class="hint">' + G.hint + '</div>' + btns + '</div>';
+  return '<div class="action-bar' + (hasPrimary ? ' has-primary' : '') + '"><div class="hint">' + G.hint + '</div>' + btns + '</div>';
 }
 
 /* ================= SOM: TRILHA, AMBIÊNCIA E EFEITOS =================
