@@ -812,6 +812,7 @@ button.card{cursor:pointer}
 .online-actions{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px}
 .online-actions .btn{flex:1; min-width:150px}
 .online-join{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+.online-join[hidden], .online-invite[hidden], #online-share-btn[hidden]{display:none}
 .online-join input{flex:1; min-width:140px; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
   background:var(--panel2); color:var(--ink); font-size:1.05rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase}
 .online-code{font-size:3rem; font-weight:900; letter-spacing:.18em; text-align:center; color:var(--gold); margin:10px 0}
@@ -870,7 +871,7 @@ button.card{cursor:pointer}
             <button class="btn secondary" id="online-reconnect-btn" data-action="online-reconnect" hidden>Voltar para a sala</button>
           </div>
           <div class="online-join">
-            <input id="online-join-code" type="text" placeholder="Código da sala (ex.: ZEUS)" autocomplete="off" autocapitalize="characters" aria-label="Código da sala">
+            <input id="online-join-code" type="text" placeholder="Código da sala (ex.: ZEUS)" autocomplete="off" autocapitalize="characters" enterkeyhint="go" aria-label="Código da sala">
             <button class="btn secondary" data-action="online-join">Entrar na sala</button>
           </div>
           <p class="online-msg" id="online-menu-msg"></p>
@@ -918,11 +919,15 @@ button.card{cursor:pointer}
   <section id="screen-online" class="screen">
     <div class="panel" style="max-width:640px; margin:24px auto">
       <h2 style="text-align:center">Sala do duelo online</h2>
-      <p style="text-align:center; color:var(--muted)">O código da sala é o nome do deus:</p>
+      <p style="text-align:center; color:var(--muted)" id="online-code-label">O código da sala é o nome do deus:</p>
       <div class="online-code" id="online-code">—</div>
+      <div class="online-join" id="online-join-box" hidden>
+        <input id="online-join-code-lobby" type="text" placeholder="Código da sala (ex.: ZEUS)" autocomplete="off" autocapitalize="characters" enterkeyhint="go" aria-label="Código da sala">
+        <button class="btn" id="online-join-btn" data-action="online-join-lobby">Entrar na sala</button>
+      </div>
       <input class="online-invite" id="online-invite" type="text" readonly aria-label="Link de convite">
       <div class="online-actions">
-        <button class="btn" data-action="online-copy">Compartilhar convite</button>
+        <button class="btn" id="online-share-btn" data-action="online-copy">Compartilhar convite</button>
         <button class="btn secondary" data-action="online-cancel">Voltar ao menu</button>
       </div>
       <p class="online-msg" id="online-msg"></p>

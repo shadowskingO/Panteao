@@ -16,8 +16,14 @@ function onlineSavedSession(){
   try { return JSON.parse(localStorage.getItem("panteao-online") || "null"); } catch(e){ return null; }
 }
 function onlineMsg(text, isError){
-  var el = document.getElementById("online-msg");
-  if(el){ el.innerHTML = text; el.className = "online-msg" + (isError ? " error" : ""); }
+  ["online-msg", "online-menu-msg"].forEach(function(id){
+    var el = document.getElementById(id);
+    if(el){ el.innerHTML = text; el.className = "online-msg" + (isError ? " error" : ""); }
+  });
+}
+function onlineNormalizeCode(raw){
+  return String(raw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 async function onlineApi(payload){
   var res = await fetch("/api/room", {
@@ -30,16 +36,40 @@ async function onlineApi(payload){
   if(!data) throw new Error("Sem resposta do servidor. Confira a internet e tente de novo.");
   return {status: res.status, data: data};
 }
+function onlineClearInviteParam(){
+  try {
+    if(new URLSearchParams(location.search).has("sala"))
+      history.replaceState(null, "", location.pathname);
+  } catch(e){}
+}
 function onlineInviteLink(){
   return location.origin + location.pathname + "?sala=" + ONLINE.code;
 }
 function onlineShowLobby(){
+  /* tela de quem criou a sala: código em destaque, convite e espera */
   showScreen("screen-online");
+  document.getElementById("online-code-label").textContent = "O código da sala é o nome do deus:";
   document.getElementById("online-code").textContent = ONLINE.code || "—";
-  document.getElementById("online-invite").value = ONLINE.code ? onlineInviteLink() : "";
+  document.getElementById("online-join-box").hidden = true;
+  var invite = document.getElementById("online-invite");
+  invite.hidden = false;
+  invite.value = ONLINE.code ? onlineInviteLink() : "";
+  document.getElementById("online-share-btn").hidden = false;
   onlineMsg(ONLINE.status === "waiting"
-    ? "Sala criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pro seu amigo. Quando ele entrar, a partida começa sozinha."
+    ? "Sala criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pro seu amigo. Aguardando ele entrar — quando entrar, a partida começa sozinha."
     : "Conectando à sala <b>" + ONLINE.code + "</b>…");
+}
+function onlineShowInvite(code){
+  /* tela de quem recebeu o convite: código preenchido, campo
+     digitável e botão Entrar na sala bem visível */
+  showScreen("screen-online");
+  document.getElementById("online-code-label").textContent = "Você foi convidado para a sala:";
+  document.getElementById("online-code").textContent = code;
+  document.getElementById("online-join-box").hidden = false;
+  document.getElementById("online-join-code-lobby").value = code;
+  document.getElementById("online-invite").hidden = true;
+  document.getElementById("online-share-btn").hidden = true;
+  onlineMsg("Toca em <b>Entrar na sala</b> para jogar. Se o código estiver errado, apaga e digita o nome do deus da sala do seu amigo.");
 }
 async function onlineCreate(){
   onlineMsg("Criando sala…");
@@ -49,13 +79,13 @@ async function onlineCreate(){
     ONLINE.code = r.data.code; ONLINE.token = r.data.token;
     ONLINE.active = true; ONLINE.overShown = false;
     onlineSaveSession();
+    onlineClearInviteParam();
     onlineApply(r.data);
     onlineStartPolling();
   } catch(e){ onlineMsg(esc(e.message), true); }
 }
 async function onlineJoin(codeRaw){
-  var code = String(codeRaw || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase().replace(/[^A-Z0-9]/g, "");
+  var code = onlineNormalizeCode(codeRaw);
   if(!code){ onlineMsg("Digita o nome do deus da sala, tipo ZEUS ou HADES.", true); return; }
   onlineMsg("Entrando na sala <b>" + esc(code) + "</b>…");
   var saved = onlineSavedSession();
@@ -75,6 +105,7 @@ async function onlineJoin(codeRaw){
     ONLINE.code = r.data.code; ONLINE.token = r.data.token;
     ONLINE.active = true; ONLINE.overShown = false;
     onlineSaveSession();
+    onlineClearInviteParam();
     onlineApply(r.data);
     onlineStartPolling();
   } catch(e){ onlineMsg(esc(e.message), true); }
@@ -207,22 +238,37 @@ document.addEventListener("click", function(ev){
     onlineJoin(document.getElementById("online-join-code").value);
     return;
   }
+  if(action === "online-join-lobby"){
+    ev.stopPropagation();
+    onlineJoin(document.getElementById("online-join-code-lobby").value);
+    return;
+  }
   if(action === "online-reconnect"){ ev.stopPropagation(); onlineReconnect(); return; }
   if(action === "online-copy"){
     ev.stopPropagation();
     var link = onlineInviteLink();
     var done = function(){ onlineMsg("Convite copiado! Cola no WhatsApp do seu amigo: <b>" + esc(link) + "</b>"); };
+    var manual = function(){
+      var invite = document.getElementById("online-invite");
+      invite.value = link; invite.focus(); invite.select();
+      onlineMsg("Copia o link de convite aqui de cima e manda pro seu amigo. O código da sala é <b>" + esc(ONLINE.code) + "</b>.");
+    };
+    var copy = function(){
+      if(navigator.clipboard && navigator.clipboard.writeText)
+        navigator.clipboard.writeText(link).then(done).catch(manual);
+      else manual();
+    };
     if(navigator.share){
       navigator.share({title: "Panteão — duelo online", text: "Joga comigo no Panteão! Sala " + ONLINE.code, url: link})
-        .then(done).catch(function(){});
-    } else if(navigator.clipboard){
-      navigator.clipboard.writeText(link).then(done).catch(done);
-    } else done();
+        .then(function(){ onlineMsg("Convite compartilhado! Aguardando seu amigo entrar na sala <b>" + esc(ONLINE.code) + "</b>…"); })
+        .catch(function(e){ if(!e || e.name !== "AbortError") copy(); });
+    } else copy();
     return;
   }
   if(action === "online-cancel" || action === "online-leave"){
     ev.stopPropagation();
     onlineStop();
+    onlineClearInviteParam();
     document.getElementById("overlay-end").classList.remove("open");
     var bar = document.getElementById("online-bar");
     if(bar) bar.hidden = true;
@@ -423,16 +469,19 @@ function onlineRefreshMenu(){
 document.addEventListener("visibilitychange", function(){
   if(!document.hidden && ONLINE.active) onlinePoll();
 });
+["online-join-code", "online-join-code-lobby"].forEach(function(id){
+  var input = document.getElementById(id);
+  if(input) input.addEventListener("keydown", function(ev){
+    if(ev.key === "Enter"){ ev.preventDefault(); onlineJoin(input.value); }
+  });
+});
 (function onlineInit(){
   onlineRefreshMenu();
   var params = new URLSearchParams(location.search);
-  var sala = params.get("sala");
+  var sala = onlineNormalizeCode(params.get("sala"));
   if(sala){
-    var input = document.getElementById("online-join-code");
-    if(input) input.value = sala.toUpperCase();
-    showScreen("screen-online");
-    onlineMsg("Você foi convidado para a sala <b>" + esc(sala.toUpperCase()) + "</b>. Toca em <b>Entrar na sala</b> para jogar.");
-    var joinBtn = document.getElementById("online-join-btn");
-    if(joinBtn) joinBtn.focus();
+    var menuInput = document.getElementById("online-join-code");
+    if(menuInput) menuInput.value = sala;
+    onlineShowInvite(sala);
   }
 })();
