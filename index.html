@@ -824,6 +824,103 @@ button.card{cursor:pointer}
   margin:0 auto 10px; padding:8px 12px; border:1px solid var(--line); border-radius:12px;
   background:var(--panel); color:var(--ink); font-weight:700}
 #online-bar span{flex:1}
+
+/* ---------- Tabuleiro compacto no celular ----------
+   Mesma cara (azul escuro/dourado, padrão das cartas), mas cabendo numa
+   tela só: campo dos dois lados, cenário/turno, Glória/Fé, mão e
+   Encerrar turno visíveis sem rolar a página. Cartas menores com arte
+   em paisagem; o texto completo continua no toque (detalhe da carta).
+   A mão vira faixa horizontal dentro de cada lado (personagens | ações),
+   então mão cheia não empurra o tabuleiro pra baixo. */
+@media (max-width:760px){
+  .wrap{padding:0 6px 10px}
+  .board-shell{margin-top:6px}
+  /* cabeçalho numa linha só, deslizando de lado se precisar */
+  #screen-board .board-topbar{flex-wrap:nowrap; overflow-x:auto; gap:5px;
+    margin-bottom:6px; padding-bottom:2px; scrollbar-width:none}
+  #screen-board .board-topbar::-webkit-scrollbar{display:none}
+  #screen-board .board-topbar h2{flex:0 1 auto; min-width:0; max-width:32vw;
+    font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #screen-board .board-topbar .btn{flex:none; min-height:32px; padding:5px 9px; font-size:.78rem}
+  #screen-board .sound-toggle span{display:none}
+  #online-bar{padding:5px 8px; margin-bottom:6px; font-size:.85rem; gap:8px}
+  #online-bar .btn{min-height:30px; padding:4px 10px; font-size:.82rem}
+  .board{padding:6px}
+  .board-wrap{border-radius:14px}
+  /* barras de Glória/Fé enxutas */
+  .player-bar{gap:4px 8px; padding:5px 8px; border-radius:10px; font-size:.8rem}
+  .player-bar .who{font-size:.82rem}
+  .player-bar .sub{display:none}
+  .gloria{font-size:.92rem; gap:4px}
+  .gloria svg{width:15px; height:15px}
+  .gloria-bar{width:36px; height:7px}
+  .fe-label{font-size:.78rem}
+  .fe-orbs{display:none}
+  .deck-info{font-size:.66rem; gap:7px; margin-left:auto}
+  /* campos: cartas menores, arte em paisagem */
+  .field{gap:5px; margin:6px 0}
+  .slot{min-height:0; height:140px; font-size:.62rem; padding:4px; border-radius:12px}
+  .field .card{min-height:0; height:140px; padding:6px 6px 7px; gap:3px; border-width:2px; border-radius:12px}
+  .field .card .ctype{flex-wrap:nowrap; white-space:nowrap; overflow:hidden}
+  .field .card .badges{flex-wrap:nowrap; overflow:hidden; min-height:.95rem}
+  .field .card .art{aspect-ratio:16/10; border-width:2px; border-radius:8px}
+  .intent{font-size:.62rem; margin-top:2px; min-height:0}
+  /* faixa do cenário/turno baixinha, na horizontal */
+  .center-strip{flex-direction:row; align-items:center; gap:8px; padding:6px 8px; border-radius:10px}
+  .center-strip .scen-mini{width:66px}
+  .center-strip .scen-mini .card{padding:5px 6px; gap:2px; border-width:2px; border-radius:10px}
+  .center-strip .scen-mini .ctype,
+  .center-strip .scen-mini .art,
+  .center-strip .scen-mini .ability{display:none}
+  .center-strip .scen-mini .slot{height:42px; min-height:0; font-size:.56rem}
+  .center-info{min-width:0}
+  .center-info .turn-label{font-size:.82rem}
+  .center-info p{font-size:.72rem; line-height:1.3; margin-top:2px;
+    display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden}
+  /* mão: dois lados lado a lado, cartas em faixa horizontal */
+  .hand-zone{margin-top:2px}
+  .hand-title{display:none}
+  .hand-split{grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px; margin-top:5px}
+  .hand-side{padding:6px; border-radius:12px}
+  .hand-side-head{gap:5px}
+  .hand-side-head svg{width:14px; height:14px}
+  .hand-side-head h4{font-size:.7rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .hand-count{font-size:.64rem; padding:1px 6px}
+  .hand-side-sub{display:none}
+  .hand-side .hand, .hand-zone > .hand{
+    display:flex; flex-wrap:nowrap; overflow-x:auto; gap:6px; margin-top:6px;
+    padding:2px 2px 6px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
+  .hand-side .hand::-webkit-scrollbar, .hand-zone > .hand::-webkit-scrollbar{display:none}
+  .hand .card{flex:0 0 88px; padding:5px 5px 6px; gap:3px; border-width:2px; border-radius:11px}
+  .hand .card .cname{min-height:0; font-size:.7rem}
+  .hand .card .cname.name-long{font-size:.64rem}
+  .hand .card .cname.name-xlong,.hand .card .cname.name-xxlong,
+  .hand .card .cname.name-xxxlong{font-size:.58rem}
+  .field .card .cname{font-size:.78rem}
+  .field .card .cname.name-xlong,.field .card .cname.name-xxlong,
+  .field .card .cname.name-xxxlong{font-size:.64rem}
+  .field .card .stat,.hand .card .stat{font-size:.7rem}
+  .hand .card .ctype{display:none}
+  .hand .card .badges{flex-wrap:nowrap; overflow:hidden}
+  .hand .card .art{aspect-ratio:16/10; border-width:2px; border-radius:7px}
+  .hand .card .ability{font-size:.58rem; line-height:1.25; flex:none;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .hand-empty{padding:12px 8px; margin-top:6px; font-size:.74rem}
+  /* barra de ação sempre à vista, sem empurrar a tela */
+  .action-bar{margin-top:6px; padding:6px 8px; gap:6px; flex-wrap:nowrap;
+    overflow-x:auto; scrollbar-width:none; border-radius:12px}
+  .action-bar::-webkit-scrollbar{display:none}
+  .action-bar .hint{flex:1 1 auto; min-width:110px; font-size:.76rem; line-height:1.3;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden}
+  .action-bar .btn{flex:none; min-height:36px; padding:6px 11px; font-size:.84rem}
+  .fx-banner{top:38%; padding:8px 18px 10px}
+  .fx-banner .fx-banner-name{font-size:1.5rem}
+}
+/* Celular alto o bastante pro tabuleiro inteiro: trava a rolagem da
+   página durante a partida, pra tela nunca andar sozinha. */
+@media (max-width:760px) and (min-height:700px){
+  body.board-open{overflow:hidden; height:100dvh}
+}
 </style>
 </head>
 <body>

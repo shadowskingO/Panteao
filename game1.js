@@ -302,9 +302,15 @@ function logMsg(html, cls){
 }
 function hint(html){ if(G) G.hint = html; }
 function showScreen(id){
+  var target = $("#" + id);
+  /* Já está nesta tela (ex.: polling do online a cada 1,5s): não mexe
+     em nada — era o scrollTo daqui que fazia a tela rolar sozinha
+     durante a partida. Só rola pro topo numa troca de tela de verdade. */
+  if(target.classList.contains("active")) return;
   document.querySelectorAll(".screen").forEach(function(s){ s.classList.remove("active"); });
-  $("#" + id).classList.add("active");
-  window.scrollTo({top:0, behavior:"smooth"});
+  target.classList.add("active");
+  document.body.classList.toggle("board-open", id === "screen-board");
+  window.scrollTo(0, 0);
 }
 function spawnFloat(uid, text, cls){
   var el = document.querySelector('[data-uid="' + uid + '"]');

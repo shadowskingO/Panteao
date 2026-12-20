@@ -140,6 +140,11 @@ async function onlinePoll(){
 }
 function onlineApply(data){
   var changed = data.version !== ONLINE.version || data.status !== ONLINE.status;
+  /* Poll sem novidade: não re-renderiza nem troca de tela. Re-desenhar o
+     tabuleiro a cada 1,5s fazia a página pular/rolar sozinha e ainda
+     apagava a carta selecionada na mão. */
+  if(!changed && data.status !== "waiting" && G &&
+     document.getElementById("screen-board").classList.contains("active")) return;
   ONLINE.version = data.version;
   ONLINE.status = data.status;
   if(data.status === "waiting"){
