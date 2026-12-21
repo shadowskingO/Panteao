@@ -8,7 +8,7 @@ Abra https://jogo-panteao.vercel.app no celular ou no computador. Não precisa i
 
 ## Regras resumidas do duelo
 
-- Baralho de 46 cartas por lado: 14 personagens, 28 comandos e 4 cenários. Comandos espelhados nos dois lados (incluindo 2 Ressurreições e 2 Dissipar o Campo) e personagens divididos em pares de força parecida, distribuídos pelo baralho.
+- Baralho de 46 cartas por lado: 14 personagens, 28 comandos e 4 cenários. Comandos espelhados nos dois lados (incluindo 2 Ressurreições e 2 Dissipar o Campo) e todos os 35 personagens no sorteio do duelo (quem fica de fora de cada faixa de custo é sorteado a cada partida), divididos em pares de força parecida e distribuídos pelo baralho.
 - Personagem só ataca ou usa habilidade com carta de Comando. Contra-ataque revida uma única vez e sai de guarda.
 - Hades (Senhor do Submundo) traz uma carta de qualquer Submundo; Ressurreição (5 de Fé, só o custo dela, sem exigir o custo da carta trazida) traz qualquer personagem do próprio Submundo, direto ao campo. Dano de habilidade é reduzido pela DEF (mínimo 1); só o Devorar o Tempo do Cronos ignora a DEF. Com cenário ativo, a arte da carta de cenário vira o fundo do tabuleiro. Dissipar o Campo (1 de Fé) retira o cenário ativo e o bônus de todo mundo.
 - Sem cenário ativo, toca em loop o tema do jogo (`assets/tema-sem-cenario.mp3`, áudio enviado pelo Mateus, otimizado para web); com cenário, entra o clima sonoro daquele cenário.

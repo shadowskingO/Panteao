@@ -1228,7 +1228,6 @@ function galleryDefs(){
 }
 function galleryTag(d){
   var role = d.role ? (d.role === "tanque" ? "Tanque" : d.role === "atacante" ? "Atacante" : "Equilibrado") : "";
-  if(CAMPAIGN_CHARS.indexOf(d) >= 0) return "Só na campanha" + (role ? " · " + role : "");
   if(d.type === "comando") return d.count + (d.count === 1 ? " cópia" : " cópias") + " no baralho";
   if(d.type === "cenario") return "Muda o campo · 1 cópia no duelo";
   return role + " · " + AFF[d.aff].label;
@@ -1259,8 +1258,7 @@ function renderCollection(){
     return hay.indexOf(q) >= 0;
   });
   $("#gallery-count").textContent = "Mostrando " + shown.length + " de " + defs.length + " cartas — " +
-    (CHARACTERS.length + CAMPAIGN_CHARS.length) + " personagens (" + CHARACTERS.length +
-    " do duelo e " + CAMPAIGN_CHARS.length + " só da campanha), " +
+    CHARACTERS.length + " personagens (todos entram no sorteio do duelo), " +
     COMMANDS.length + " comandos e " + SCENARIOS.length + " cenários.";
   $("#collection-grid").innerHTML = shown.length ? shown.map(function(d){
     return '<div class="gallery-item">' +
@@ -1321,10 +1319,11 @@ function openCardDetail(defId, inst, side){
           : "") + "</p>" +
       (scen ? "<p>No cenário <b>" + esc(scen.name) + "</b>, ganha <b>+3 de ATQ e +3 de Vida</b> (vai para " +
         (d.atk + 3) + " de ATQ e " + (d.hp + 3) + " de Vida).</p>" : "") +
-      "<p>" + (CAMPAIGN_CHARS.indexOf(d) >= 0
-        ? "Aparece <b>só na campanha</b>, como monstro das salas do labirinto."
-        : "Está nos baralhos do <b>duelo</b>" +
-          (PARTY_CHOICES.indexOf(d.id) >= 0 ? " e pode ser escolhido para o <b>grupo da campanha</b>." : ".")) + "</p>";
+      "<p>Está no sorteio dos baralhos do <b>duelo</b>" +
+        (["leao","satiro","harpia","cila"].indexOf(d.id) >= 0
+          ? " e também aparece como monstro das salas da <b>campanha</b>."
+          : PARTY_CHOICES.indexOf(d.id) >= 0
+            ? " e pode ser escolhido para o <b>grupo da campanha</b>." : ".") + "</p>";
   } else if(d.type === "comando"){
     info += "<p><b>Carta de Comando</b> · custa <b>" + d.cost + " de Fé</b>.</p>" +
       "<p>" + esc(d.desc) + "</p>" +

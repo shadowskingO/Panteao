@@ -131,10 +131,9 @@ var CHARACTERS = [
    flavor:"Filho de Poseidon, arauto das marés."},
   {id:"sereia", name:"Sereia", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:3, atk:4, def:2, hp:9, glyph:"Σ", icon:"wave",
    ability:{name:"Canto Fatal", kind:"stunGender", amount:0, gender:"m", desc:"Atordoa todos os inimigos machos por uma rodada: eles não agem no próximo turno."},
-   flavor:"O canto é lindo. As rochas, nem tanto."}
-];
-/* Monstros só da campanha */
-var CAMPAIGN_CHARS = [
+   flavor:"O canto é lindo. As rochas, nem tanto."},
+/* Monstros que também aparecem como inimigos na campanha — todos
+   entram no sorteio do duelo como qualquer outro personagem. */
   {id:"leao", name:"Leão de Nemeia", tier:"Monstro", aff:"natureza", role:"tanque", gender:"m", cost:5, atk:7, def:6, hp:16, glyph:"Λ", icon:"leaf",
    ability:{name:"Pele de Nemeia", kind:"deathDefArm", amount:5, desc:"Após ativada, ao ser derrotado o Leão aumenta em +5 a DEF de um personagem aliado em campo — a pele impenetrável vira armadura."}, flavor:"A pele dele não é furada por arma nenhuma."},
   {id:"satiro", name:"Sátiro Selvagem", tier:"Monstro", aff:"natureza", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:10, glyph:"Σ", icon:"leaf",
@@ -144,6 +143,9 @@ var CAMPAIGN_CHARS = [
   {id:"cila", name:"Cila", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:6, atk:9, def:4, hp:15, glyph:"Σ", icon:"wave",
    ability:{name:"Entre Cila e Caríbdis", kind:"deathDragArm", amount:0, desc:"Após ativada, ao ser derrotada a carta que a derrotou é engolida junto por Caríbdis e também vai para o Submundo."}, flavor:"Seis cabeças, doze patas, nenhum barco seguro."}
 ];
+/* Sem personagem exclusivo da campanha: os 35 entram no duelo.
+   A constante fica vazia para os textos/contagens antigos não quebrarem. */
+var CAMPAIGN_CHARS = [];
 /* count = cópias em cada baralho de duelo (a campanha usa 2 a menos de
    Ataque e de Habilidade — ver commandDeckCards). */
 var COMMANDS = [

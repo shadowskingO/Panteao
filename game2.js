@@ -994,9 +994,14 @@ function scenarioCards(n, copies, chosen){
 }
 function buildDuelDecks(){
   /* Baralho de 46: 14 personagens + 28 comandos + 4 cenários.
-     Personagens divididos em pares de custo/força parecidos, um de
-     cada par para cada lado: 1 titã, 3 baratos (custo até 4),
-     8 médios (5–6) e 2 caros (7+) para cada um. Comandos espelhados
+     Todos os 35 personagens entram no sorteio (inclusive Leão,
+     Sátiro, Harpia, Cila, Medusa e Sereia): por faixa de custo,
+     quem fica de fora da partida é sorteado (1 titã, 3 baratos e
+     3 médios descansam a cada partida), e os escolhidos são
+     divididos em pares de custo/força parecidos, um de cada par
+     para cada lado: 1 titã, 3 baratos (custo até 4), 8 médios
+     (5–6) e 2 caros (7+) para cada um, com a força total dos dois
+     lados equilibrada. Comandos espelhados
      (mesma composição dos dois lados, incluindo 2 Ressurreições e
      2 Dissipar o Campo) e o
      mesmo conjunto de 4 cenários. O baralho é montado em 4 pacotes
@@ -1005,14 +1010,29 @@ function buildDuelDecks(){
      nem só com personagem e nenhuma ação. */
   function power(c){ return c.cost * 10 + c.atk + c.def + Math.round(c.hp / 2); }
   function draftPairs(pool, pairs){
-    var sorted = pool.slice().sort(function(a, b){ return power(b) - power(a); });
-    var left = [], right = [];
-    for(var i = 0; i < pairs && i * 2 + 1 < sorted.length; i++){
-      var a = sorted[i * 2], b = sorted[i * 2 + 1];
-      if(Math.random() < 0.5){ left.push(a); right.push(b); }
-      else { left.push(b); right.push(a); }
+    /* Quem fica de fora da faixa é sorteado a cada partida — antes o
+       corte era sempre o mais fraco da lista ordenada, e Medusa e
+       Sereia nunca entravam. Depois do sorteio, os escolhidos são
+       ordenados por força e pareados com o vizinho mais parecido;
+       o lado de cada um do par também é sorteado, escolhendo entre
+       vários sorteios o que deixa a força total dos dois lados mais
+       equilibrada. */
+    var chosen = shuffle(pool.slice()).slice(0, pairs * 2);
+    chosen.sort(function(a, b){ return power(b) - power(a); });
+    var pairList = [];
+    for(var i = 0; i + 1 < chosen.length; i += 2)
+      pairList.push([chosen[i], chosen[i + 1]]);
+    var best = null, bestDiff = Infinity;
+    for(var t = 0; t < 40; t++){
+      var left = [], right = [], lp = 0, rp = 0;
+      pairList.forEach(function(pr){
+        if(Math.random() < 0.5){ left.push(pr[0]); right.push(pr[1]); lp += power(pr[0]); rp += power(pr[1]); }
+        else { left.push(pr[1]); right.push(pr[0]); lp += power(pr[1]); rp += power(pr[0]); }
+      });
+      var diff = Math.abs(lp - rp);
+      if(diff < bestDiff){ bestDiff = diff; best = [left, right]; }
     }
-    return [left, right];
+    return best;
   }
   var titans = shuffle(CHARACTERS.filter(function(c){ return c.tier === "Titã"; }).slice()).slice(0, 2);
   var rest = CHARACTERS.filter(function(c){ return c.tier !== "Titã"; });
