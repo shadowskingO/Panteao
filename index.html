@@ -982,10 +982,32 @@ button.card{cursor:pointer}
   .fx-banner{top:38%; padding:8px 18px 10px}
   .fx-banner .fx-banner-name{font-size:1.5rem}
 }
-/* Celular alto o bastante pro tabuleiro inteiro: trava a rolagem da
-   página durante a partida, pra tela nunca andar sozinha. */
-@media (max-width:760px) and (min-height:700px){
-  body.board-open{overflow:hidden; height:100dvh}
+/* A rolagem da página NUNCA é travada na batalha: o layout compacto
+   tenta caber numa tela, mas com a barra do navegador, mão cheia ou
+   barra de ação quebrada o conteúdo passa da altura visível — e aí o
+   jogador precisa rolar com o dedo pra alcançar mão e Encerrar turno.
+   (Antes, body.board-open tinha overflow:hidden em telas >=700px e o
+   que passava da tela ficava inacessível.) A tela não anda sozinha
+   porque o polling não re-renderiza nem chama scrollTo sem novidade. */
+@media (max-width:760px){
+  body.board-open{overflow-y:auto; height:auto; min-height:100dvh;
+    touch-action:pan-y; overscroll-behavior-y:auto}
+  #screen-board{touch-action:pan-y}
+  /* faixas horizontais da mão: deslizar de lado nas cartas, mas o
+     gesto vertical continua rolando a página */
+  .hand-side .hand, .hand-zone > .hand,
+  #screen-board .board-topbar, .action-bar{touch-action:pan-x pan-y}
+}
+/* Celular baixo (ou barra do navegador comendo altura): aperta mais um
+   pouco pra caber sem rolar; se ainda não couber, rola normalmente. */
+@media (max-width:760px) and (max-height:820px){
+  .field .card,.slot{height:118px}
+  .hand .card{height:108px}
+  .center-strip .scen-mini .card{height:52px}
+  .player-bar{padding:4px 8px}
+  .field{gap:4px; margin:4px 0}
+  .hand-split{margin-top:4px}
+  .action-bar{margin-top:4px; padding:5px 8px}
 }
 </style>
 </head>
