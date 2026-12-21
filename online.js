@@ -350,6 +350,7 @@ document.addEventListener("click", function(ev){
   }
   var boardActions = ["hand-card","field-card","summon-slot","summon-auto",
     "play-scenario","play-inspire","play-ressurreicao","play-dissipar","sacrifice-confirm",
+    "ressurreicao-direct","ressurreicao-confirm","ressurreicao-back","ressurreicao-repick",
     "swap-card","cancel","attack-gloria",
     "end-turn","submundo-pick","quit-board","start-duel","back-menu",
     "online-resign","online-rematch"];
@@ -421,15 +422,44 @@ document.addEventListener("click", function(ev){
       hint("<b>Ressurreição</b> não pode ser usada agora: nenhuma carta sua no Submundo. A carta não foi gasta.");
       render(); return;
     }
-    if(fieldChars("player").length >= 3){
-      hint("<b>Ressurreição</b> não pode ser usada agora: seu campo está cheio. A carta não foi gasta.");
-      render(); return;
-    }
-    G.pending = {type: "command-submundo", handUid: ressInst.uid, cmdId: ressD.id};
+    G.pending = {type: "command-submundo", handIdx: G.selectedHand, handUid: ressInst.uid, cmdId: ressD.id};
     G.selectedHand = null;
-    hint("<b>Ressurreição</b>: escolha qualquer carta do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição.");
+    hint(fieldChars("player").length >= 3
+      ? "<b>Ressurreição</b> (" + ressD.cost + " Fé): campo cheio não bloqueia. Escolha a carta do <b>seu Submundo</b> e depois qual carta sua em campo sai para o Submundo no lugar dela. Cancelar não gasta nada."
+      : "<b>Ressurreição</b> (" + ressD.cost + " Fé): escolha qualquer carta do <b>seu Submundo</b> para voltar ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela. Cancelar não gasta nada.");
     render();
     document.getElementById("overlay-submundo").classList.add("open");
+    return;
+  }
+  if(action === "ressurreicao-direct" || action === "ressurreicao-confirm"){
+    if(G.pending && (G.pending.type === "ressurreicao-place" || G.pending.type === "ressurreicao-confirm")){
+      var revAction = {type: "revive", handUid: G.pending.handUid, targetUid: G.pending.pickedUid};
+      if(action === "ressurreicao-confirm") revAction.slot = G.pending.slot;
+      clearSelection();
+      onlineSend(revAction);
+    }
+    return;
+  }
+  if(action === "ressurreicao-back"){
+    if(G.pending && G.pending.type === "ressurreicao-confirm"){
+      G.pending = {type: "ressurreicao-place", handIdx: G.pending.handIdx,
+        handUid: G.pending.handUid, pickedUid: G.pending.pickedUid, cmdId: G.pending.cmdId};
+      hint(fieldChars("player").length >= 3
+        ? "Toque na carta sua em campo que sai para o Submundo, ou cancele sem gastar nada."
+        : "Traga direto ou toque numa carta sua em campo para trocar. Cancelar não gasta nada.");
+      render();
+      if(typeof scrollToRessBar === "function") scrollToRessBar();
+    }
+    return;
+  }
+  if(action === "ressurreicao-repick"){
+    if(G.pending && G.pending.type === "ressurreicao-place"){
+      G.pending = {type: "command-submundo", handIdx: G.pending.handIdx,
+        handUid: G.pending.handUid, cmdId: G.pending.cmdId};
+      hint("<b>Ressurreição</b>: escolha outra carta do <b>seu Submundo</b>. Cancelar não gasta nada.");
+      render();
+      document.getElementById("overlay-submundo").classList.add("open");
+    }
     return;
   }
   if(action === "end-turn"){ clearSelection(); onlineSend({type: "endTurn"}); return; }
@@ -482,12 +512,22 @@ document.addEventListener("click", function(ev){
         targetUid: parseInt(el.getAttribute("data-uid"), 10)});
       clearSelection();
     } else if(G.pending && G.pending.type === "command-submundo"){
-      /* Ressurreição: qualquer carta do próprio Submundo (o servidor confere) */
+      /* Ressurreição: qualquer carta do próprio Submundo (o servidor confere).
+         Depois do pick, a barra sob o campo confirma direto ou a troca;
+         nada é gasto até confirmar. */
       if(el.getAttribute("data-side") === "enemy") return;
+      var pickedUid = parseInt(el.getAttribute("data-uid"), 10);
+      var picked = (G.player.submundo || []).filter(function(c){ return c.uid === pickedUid; })[0];
+      if(!picked) return;
       document.getElementById("overlay-submundo").classList.remove("open");
-      onlineSend({type: "revive", handUid: G.pending.handUid,
-        targetUid: parseInt(el.getAttribute("data-uid"), 10)});
-      clearSelection();
+      G.pending = {type: "ressurreicao-place", handIdx: G.pending.handIdx,
+        handUid: G.pending.handUid, pickedUid: pickedUid, cmdId: G.pending.cmdId};
+      G.selectedHand = null;
+      hint(fieldChars("player").length >= 3
+        ? "<b>" + esc(defOf(picked).name) + "</b> volta por cima de uma carta sua: toque em quem sai para o Submundo."
+        : "<b>" + esc(defOf(picked).name) + "</b> volta com a vida cheia: traga direto ou toque numa carta sua para trocar.");
+      render();
+      if(typeof scrollToRessBar === "function") scrollToRessBar();
     }
     return;
   }
@@ -505,10 +545,37 @@ document.addEventListener("click", function(ev){
       return;
     }
     if(G.pending && G.pending.type === "ability-target" &&
-       (G.pending.targetSide === "any" || G.pending.targetSide === side)){
+       (G.pending.targetSide === "any" || G.pending.targetSide === side ||
+        (G.pending.targetSide === "ally" && side === "player"))){
+      /* Montaria Alada: o Pégaso não monta em si mesmo e aliado
+         atordoado não age — toque inválido não gasta nada */
+      if(defOf(G.pending.caster).ability.kind === "mountAlly" &&
+         (inst === G.pending.caster || inst.stunned > 0)){
+        hint(inst === G.pending.caster
+          ? "<b>Montaria Alada</b>: escolha <b>outro aliado</b> em campo para o Pégaso levar. Cancelar não gasta nada."
+          : "<b>" + esc(defOf(inst).name) + "</b> está atordoado e não age neste turno. Escolha outro aliado ou cancele sem gastar nada.");
+        render(); return;
+      }
       onlineSend({type: "command", handUid: G.pending.handUid,
         casterUid: G.pending.caster.uid, targetUid: inst.uid});
       clearSelection();
+      return;
+    }
+    /* Ressurreição: tocar numa carta sua em campo arma a troca;
+       a confirmação fica na barra sob o campo */
+    if(side === "player" && G.pending &&
+       (G.pending.type === "ressurreicao-place" || G.pending.type === "ressurreicao-confirm")){
+      var pickedRess = (G.player.submundo || []).filter(function(c){
+        return c.uid === G.pending.pickedUid;
+      })[0];
+      if(!pickedRess){ clearSelection(); hint(defaultHint()); render(); return; }
+      G.pending = {type: "ressurreicao-confirm", handIdx: G.pending.handIdx,
+        handUid: G.pending.handUid, pickedUid: G.pending.pickedUid,
+        cmdId: G.pending.cmdId, slot: slot};
+      hint("Trocar <b>" + esc(defOf(inst).name) + "</b> por <b>" + esc(defOf(pickedRess).name) +
+        "</b> por 5 de Fé? Confirme na barra abaixo do campo ou cancele.");
+      render();
+      if(typeof scrollToRessBar === "function") scrollToRessBar();
       return;
     }
     /* sacrificando: personagem escolhido na mão + toque numa carta
@@ -567,7 +634,9 @@ document.addEventListener("click", function(ev){
             hint("<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
               (ABILITY_TARGET[abKind] === "any"
                 ? " Clique em qualquer carta em campo, sua ou do oponente."
-                : " Clique no personagem inimigo alvo."));
+                : ABILITY_TARGET[abKind] === "ally"
+                  ? " Toque no aliado que vai montar. Cancelar não gasta a carta de Habilidade nem a Fé."
+                  : " Clique no personagem inimigo alvo."));
             render();
           } else if(abKind === "reviveSubmundo"){
             G.pending = {type: "ability-submundo", caster: inst, handUid: handUid, cmdId: cmd.id};

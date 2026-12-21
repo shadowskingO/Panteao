@@ -786,8 +786,8 @@ function sfxDefeat(){
 function fxBackdropHTML(scenId){
   /* fundo do tabuleiro = imagem da carta de cenário ativa, atrás de
      tudo e escurecida (CSS .fx-scen-art); sem cenário, fundo neutro */
-  var art = scenId ? '<img class="fx-scen-art" src="assets/cards/' + scenId +
-    '.webp" alt="" aria-hidden="true">' : "";
+  var art = scenId ? '<img class="fx-scen-art" src="' + artSrc(scenId) +
+    '" alt="" aria-hidden="true">' : "";
   switch(scenId){
     case "oceano":
       return art + '<span class="fx-glow-disc" style="top:-90px;left:50%;width:420px;height:420px;transform:translateX(-50%);background:radial-gradient(circle,rgba(190,240,255,.4),rgba(190,240,255,0) 68%)"></span>' +
@@ -957,7 +957,7 @@ function render(){
   if(!G) return;
   $("#board").innerHTML =
     playerBarHTML("enemy") + fieldHTML("enemy") + centerHTML() +
-    fieldHTML("player") + playerBarHTML("player") + handHTML() + actionBarHTML();
+    fieldHTML("player") + ressurreicaoBarHTML() + playerBarHTML("player") + handHTML() + actionBarHTML();
   updateSubmundoPanel();
   $("#log").innerHTML = G.log.map(function(l){
     return '<li class="' + l.cls + '">' + l.html + '</li>';
@@ -1323,13 +1323,46 @@ function stunChar(target, source){
   who.stunned = Math.max(who.stunned, 1);
   render(); spawnFloat(who.uid, "Atordoado", "info");
 }
+/* Filhos de Leto (passiva de Apolo e Ártemis): quando os gêmeos ficam
+   juntos no campo do mesmo jogador, esse jogador cura 10 de Glória na
+   hora, automaticamente, sem carta de Habilidade — até o teto
+   (maxGloria, 30 no duelo; nenhuma outra cura de Glória existe, então
+   a Glória nunca passa do inicial). Dispara na TRANSIÇÃO: cada caminho
+   de entrada (invocação, sacrifício, Ressurreição, Hades, roubo da
+   Afrodite) guarda se os dois já estavam juntos antes e chama aqui
+   depois; só cura se passou de separados para juntos. Se um sair e
+   voltar, cura de novo a cada reencontro. Só no duelo (na campanha
+   não há Glória). O aviso fica no hint/log e o "+N" flutua sobre a
+   Glória logo depois do render de quem chamou. */
+function twinsTogether(side){
+  var ids = fieldChars(side).map(function(c){ return c.defId; });
+  return ids.indexOf("apolo") >= 0 && ids.indexOf("artemis") >= 0;
+}
+function checkFilhosDeLeto(side, wasTogether){
+  if(!G || G.mode !== "duel" || wasTogether || !twinsTogether(side)) return null;
+  var p = G[side];
+  var before = p.gloria;
+  p.gloria = Math.min(p.maxGloria, p.gloria + 10);
+  var healed = p.gloria - before;
+  var msg = "<b>Filhos de Leto:</b> Apolo e Ártemis juntos em campo — " +
+    (side === "player" ? "você curou" : "o oponente curou") +
+    " <b>+" + healed + " de Glória</b>" +
+    (healed < 10 ? " (teto de " + p.maxGloria + " de Glória)" : "") + ".";
+  logMsg(msg, side === "player" ? "good" : "bad");
+  G.filhosNotice = msg;
+  hint(msg);
+  if(healed > 0) setTimeout(function(){ spawnGloriaFloat(side, "+" + healed, "heal"); }, 60);
+  return healed;
+}
 function moveCharToSide(inst, toSide){
+  var wasTogether = twinsTogether(toSide);
   var from = sideOf(inst);
   if(from) G[from].field[G[from].field.indexOf(inst)] = null;
   var slot = G[toSide].field.indexOf(null);
   if(slot < 0) return false;
   G[toSide].field[slot] = inst;
   inst.abilityUsed = true; /* acabou de trocar de lado: não age de novo neste turno */
+  checkFilhosDeLeto(toSide, wasTogether);
   return true;
 }
 function stealChar(caster, target){
@@ -1405,28 +1438,49 @@ function summon(side, handIdx, slot){
   var p = G[side];
   var inst = p.hand[handIdx];
   var d = defOf(inst);
+  var wasTogether = twinsTogether(side);
   p.fe -= d.cost;
   p.hand.splice(handIdx, 1);
   if(slot === undefined || p.field[slot]) slot = p.field.indexOf(null);
   p.field[slot] = inst;
   inst.hp = effMaxHp(inst);
   logMsg((side === "player" ? "Você invocou" : "O oponente invocou") + " <b>" + esc(d.name) + "</b> (" + d.tier + " " + (d.role || "") + " de " + AFF[d.aff].label + ").");
+  checkFilhosDeLeto(side, wasTogether);
   sfxCard(true);
   render();
   spawnFloat(inst.uid, d.tier === "Titã" ? "TITÃ!" : d.tier === "Deus" ? "DEUS!" : "Entrou!", "info");
 }
 /* Traz uma carta de um Submundo (fromSide) para o campo de `side`,
    com a vida cheia. Usado por Hades (qualquer lado, qualquer carta)
-   e pela Ressurreição (qualquer personagem do próprio lado, só os 5 de Fé dela). */
-function reviveFromSubmundo(side, fromSide, inst){
+   e pela Ressurreição (qualquer personagem do próprio lado, só os 5 de Fé dela).
+   Com `slot` ocupado (troca da Ressurreição), a carta que estava no
+   tabuleiro vai para o Submundo do dono do campo no lugar, sem disparar
+   habilidade de queda — igual ao sacrifício. Quem volta entra limpo:
+   sem bônus, prontidão ou comando ativo herdado. */
+function reviveFromSubmundo(side, fromSide, inst, slot){
   var pile = G[fromSide].submundo || [];
   var at = pile.indexOf(inst);
-  var slot = G[side].field.indexOf(null);
-  if(at < 0 || slot < 0) return false;
+  if(at < 0) return false;
+  var wasTogether = twinsTogether(side);
+  var victim = null;
+  if(slot === undefined || slot === null){
+    slot = G[side].field.indexOf(null);
+    if(slot < 0) return false;
+  } else {
+    victim = G[side].field[slot] || null;
+  }
   pile.splice(at, 1);
+  if(victim){
+    resetCharState(victim);
+    victim.fallen = true;
+    if(!G[side].submundo) G[side].submundo = [];
+    G[side].submundo.push(victim);
+  }
   resetCharState(inst);
+  inst.monsterTurns = 0; inst.abilityUsedBattle = false;
   G[side].field[slot] = inst;
   inst.hp = effMaxHp(inst);
+  checkFilhosDeLeto(side, wasTogether);
   render(); spawnFloat(inst.uid, "Voltou!", "heal");
   return true;
 }
@@ -1446,6 +1500,7 @@ function sacrificeSummon(side, handIdx, slot){
   if(!inst || !victim || defOf(inst).type !== "personagem") return false;
   var d = defOf(inst);
   if(d.cost > p.fe) return false;
+  var wasTogether = twinsTogether(side);
   p.fe -= d.cost;
   p.hand.splice(handIdx, 1);
   resetCharState(victim);
@@ -1457,6 +1512,7 @@ function sacrificeSummon(side, handIdx, slot){
   logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" +
     esc(defOf(victim).name) + "</b> (foi para o Submundo) para invocar <b>" + esc(d.name) +
     "</b> no lugar, pagando só os " + d.cost + " de Fé da carta nova.");
+  checkFilhosDeLeto(side, wasTogether);
   sfxCard(true);
   render();
   spawnFloat(inst.uid, "Entrou!", "info");
@@ -1517,5 +1573,5 @@ function continuousTicks(side){
 }
 var ABILITY_TARGET = {
   damageOne:"enemy", stunOne:"enemy", petrify:"enemy", stealChar:"enemy",
-  tripleAttack:"enemy", destroyOne:"any", buffOneAtk:"any"
+  tripleAttack:"enemy", destroyOne:"any", buffOneAtk:"any", mountAlly:"ally"
 };

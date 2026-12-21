@@ -176,6 +176,26 @@ function resolveAbility(caster, target){
         resolveAttack(caster, target, 0);
       }
       break;
+    case "mountAlly": {
+      /* Montaria Alada: o aliado escolhido ataca a Glória direto, pelo
+         ATQ dele, sem carta de Ataque e sem o Contra-ataque de guarda
+         interceptar (guarda só revida quando ela é atacada). Depois do
+         voo o Pégaso é destruído e vai para o Submundo — sem salvamento
+         do Quíron, a destruição faz parte da habilidade. */
+      if(G.mode !== "duel" || !target || target === caster ||
+         sideOf(target) !== side || target.hp <= 0 || target.stunned > 0) break;
+      var mountDmg = effAtk(target);
+      logMsg("<b>Pégaso</b> levou <b>" + esc(defOf(target).name) +
+        "</b> por cima dos defensores: <b>" + esc(defOf(target).name) +
+        "</b> atacou a Glória direto, <b>" + mountDmg + " de dano</b>.",
+        side === "player" ? "good" : "bad");
+      damageGloria(foe, mountDmg);
+      caster.destroyed = true;
+      caster.noSave = true;
+      logMsg("Depois do voo, o <b>Pégaso</b> foi destruído e foi para o Submundo.");
+      render();
+      break;
+    }
     case "flyGloria":
       if(G.mode === "duel"){
         logMsg("<b>" + esc(d.name) + "</b> voou por cima dos defensores e atacou a Glória direto: " + ab.amount + " de dano.");
@@ -231,6 +251,11 @@ function abilityBlockReason(caster){
       return (G.mode === "campaign" && side === "enemy") ? "monstros não compram cartas" : null;
     case "flyGloria":
       return (G.mode === "duel" || foes.length) ? null : "não há alvo para o mergulho";
+    case "mountAlly":
+      if(G.mode !== "duel") return "a Montaria Alada só vale no duelo, atacando a Glória";
+      return fieldChars(side).some(function(c){
+        return c !== caster && c.hp > 0 && c.stunned === 0;
+      }) ? null : "não há outro aliado em campo para o Pégaso levar";
     default:
       return null;
   }
@@ -246,7 +271,7 @@ function monsterWillUseAbility(m){
   if(armKinds[ab.kind]) return true;
   if(m.abilityUsedBattle) return false;
   if(ab.kind === "draw" || ab.kind === "stealFe" || ab.kind === "reviveSubmundo" ||
-     ab.kind === "stealChar" || ab.kind === "wipeAll") return false;
+     ab.kind === "stealChar" || ab.kind === "wipeAll" || ab.kind === "mountAlly") return false;
   return m.monsterTurns >= 1;
 }
 function consumeHandCard(side, handIdx){
@@ -289,15 +314,22 @@ function clearSelection(){
 }
 function defaultHint(){
   if(G.turn !== "player") return G.mode === "campaign" ? "Os monstros estão agindo…" : "O oponente está pensando…";
+  /* Aviso da passiva Filhos de Leto: entra uma vez na frente da dica
+     padrão (quem invoca/troca chama defaultHint logo depois, e o aviso
+     da IA aparece quando o turno volta para o jogador). */
+  var notice = G.filhosNotice || "";
+  G.filhosNotice = "";
   var cmds = G.player.hand.filter(function(c){ return defOf(c).type === "comando"; }).length;
   var chars = fieldChars("player").length;
-  if(chars === 0) return G.mode === "duel"
+  var base;
+  if(chars === 0) base = G.mode === "duel"
     ? "Invoque um personagem do lado <b>Personagens</b> da sua mão para entrar na batalha."
     : "Invoque um personagem da sua mão para entrar na batalha.";
-  if(cmds === 0) return G.mode === "duel"
+  else if(cmds === 0) base = G.mode === "duel"
     ? "Sem cartas de <b>Comando</b> no lado de <b>ações</b> seus personagens não atacam. Invoque, mude o cenário ou encerre o turno para comprar."
     : "Sem cartas de <b>Comando</b> na mão seus personagens não atacam. Invoque, mude o cenário ou encerre o turno para comprar.";
-  return "Jogue um <b>Comando</b> sobre um personagem seu para atacar ou usar a habilidade dele. Fé restante: <b>" + G.player.fe + "</b>.";
+  else base = "Jogue um <b>Comando</b> sobre um personagem seu para atacar ou usar a habilidade dele. Fé restante: <b>" + G.player.fe + "</b>.";
+  return notice ? notice + " " + base : base;
 }
 function onHandCard(idx){
   if(!G || G.busy || G.over || G.turn !== "player") return;
@@ -331,8 +363,6 @@ function onHandCard(idx){
     var monsters = ownSubmundoChars("player");
     if(!monsters.length){
       hint("<b>Ressurreição</b>: nenhuma carta sua no Submundo ainda — ela só traz cartas do seu lado. Guarde a carta para quando uma carta sua cair. A carta não foi gasta.");
-    } else if(fieldChars("player").length >= 3){
-      hint("<b>Ressurreição</b>: seu campo está cheio. Sacrifique ou perca uma carta para abrir espaço antes de trazer uma carta de volta. A carta não foi gasta.");
     } else {
       /* Jogável: tocar na carta já abre a escolha do monstro. Antes ela
          só jogava pelo botão "Usar Ressurreição" da barra de ação, que
@@ -342,7 +372,9 @@ function onHandCard(idx){
       G.pending = (typeof ONLINE !== "undefined" && ONLINE.active)
         ? {type: "command-submundo", handUid: inst.uid, cmdId: d.id}
         : {type: "command-submundo", handIdx: idx, cmdId: d.id};
-      hint("<b>Ressurreição</b> (" + d.cost + " Fé): escolha qualquer carta do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela. Para desistir, feche o painel e toque em Cancelar.");
+      hint(fieldChars("player").length >= 3
+        ? "<b>Ressurreição</b> (" + d.cost + " Fé): campo cheio não bloqueia. Escolha a carta do <b>seu Submundo</b> e depois qual carta sua em campo sai para o Submundo no lugar dela. Cancelar não gasta nada."
+        : "<b>Ressurreição</b> (" + d.cost + " Fé): escolha qualquer carta do <b>seu Submundo</b> para voltar ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela. Cancelar não gasta nada.");
       render();
       $("#overlay-submundo").classList.add("open");
       return;
@@ -371,7 +403,8 @@ function onFieldCard(side, slot){
   /* resolvendo alvo de ataque / habilidade */
   if(G.pending && ((G.pending.type === "attack" && side === "enemy") ||
      (G.pending.type === "ability-target" &&
-      (G.pending.targetSide === "any" || G.pending.targetSide === side)))){
+      (G.pending.targetSide === "any" || G.pending.targetSide === side ||
+       (G.pending.targetSide === "ally" && side === "player"))))){
     var pend = G.pending;
     if(pend.type === "attack"){
       var hits = pend.hitsLeft;
@@ -387,6 +420,15 @@ function onFieldCard(side, slot){
       return;
     }
     if(pend.type === "ability-target"){
+      /* Montaria Alada: o Pégaso não monta em si mesmo e aliado
+         atordoado não age — toque inválido não gasta nada */
+      if(defOf(pend.caster).ability.kind === "mountAlly" &&
+         (inst === pend.caster || inst.stunned > 0)){
+        hint(inst === pend.caster
+          ? "<b>Montaria Alada</b>: escolha <b>outro aliado</b> em campo para o Pégaso levar. Cancelar não gasta nada."
+          : "<b>" + esc(defOf(inst).name) + "</b> está atordoado e não age neste turno. Escolha outro aliado ou cancele sem gastar nada.");
+        render(); return;
+      }
       clearSelection();
       if(pend.handIdx !== null && pend.handIdx !== undefined) consumeHandCard("player", pend.handIdx);
       resolveAbility(pend.caster, inst);
@@ -395,6 +437,25 @@ function onFieldCard(side, slot){
       render();
       return;
     }
+  }
+
+  /* Ressurreição: quem volta já foi escolhido no Submundo; tocar numa
+     carta sua em campo arma a troca (ela sai para o Submundo) e a
+     confirmação fica na barra sob o campo. Tocar em outra carta sua
+     só muda quem sai. Cancelar não gasta a Ressurreição nem a Fé. */
+  if(side === "player" && G.pending &&
+     (G.pending.type === "ressurreicao-place" || G.pending.type === "ressurreicao-confirm")){
+    var pickedRess = (G.player.submundo || []).filter(function(c){
+      return c.uid === G.pending.pickedUid;
+    })[0];
+    if(!pickedRess){ clearSelection(); hint(defaultHint()); render(); return; }
+    G.pending = {type: "ressurreicao-confirm", handIdx: G.pending.handIdx,
+      pickedUid: G.pending.pickedUid, cmdId: G.pending.cmdId, slot: slot};
+    hint("Trocar <b>" + esc(defOf(inst).name) + "</b> por <b>" + esc(defOf(pickedRess).name) +
+      "</b> por 5 de Fé? Confirme na barra abaixo do campo ou cancele.");
+    render();
+    scrollToRessBar();
+    return;
   }
 
   /* sacrificando: com um personagem escolhido na mão, tocar numa
@@ -460,7 +521,9 @@ function onFieldCard(side, slot){
         hint("<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
           (ABILITY_TARGET[abKind] === "any"
             ? " Clique em qualquer carta em campo, sua ou do oponente."
-            : " Clique no personagem inimigo alvo."));
+            : ABILITY_TARGET[abKind] === "ally"
+              ? " Toque no aliado que vai montar. Cancelar não gasta a carta de Habilidade nem a Fé."
+              : " Clique no personagem inimigo alvo."));
         render();
       } else if(abKind === "reviveSubmundo"){
         G.pending = {type:"ability-submundo", caster:inst, handIdx:handIdx, cmdId:cmd.id};
@@ -613,15 +676,58 @@ function doPlayRessurreicao(){
     hint("<b>Ressurreição</b> não pode ser usada agora: nenhuma carta sua no Submundo. A carta não foi gasta.");
     render(); return;
   }
-  if(fieldChars("player").length >= 3){
-    hint("<b>Ressurreição</b> não pode ser usada agora: seu campo está cheio. A carta não foi gasta.");
-    render(); return;
-  }
+  /* Campo cheio não bloqueia: a carta volta por cima de uma sua em
+     campo, que vai para o Submundo no lugar (escolha depois do pick). */
   G.selectedHand = null;
   G.pending = {type: "command-submundo", handIdx: idx, cmdId: d.id};
-  hint("<b>Ressurreição</b>: escolha qualquer carta do <b>seu Submundo</b> para voltar direto ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela.");
+  hint(fieldChars("player").length >= 3
+    ? "<b>Ressurreição</b>: campo cheio não bloqueia. Escolha a carta do <b>seu Submundo</b> e depois qual carta sua em campo sai para o Submundo no lugar dela."
+    : "<b>Ressurreição</b>: escolha qualquer carta do <b>seu Submundo</b> para voltar ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição, não o custo dela.");
   render();
   $("#overlay-submundo").classList.add("open");
+}
+function scrollToRessBar(){
+  var el = document.querySelector(".ress-bar");
+  if(el && el.scrollIntoView){
+    var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({block: "center", behavior: calm ? "auto" : "smooth"});
+  }
+}
+/* Executa a Ressurreição já escolhida: slot null = entra direto no
+   espaço livre; slot ocupado = troca, quem estava sai para o Submundo.
+   Valida tudo antes de gastar: só cobra os 5 de Fé dela. */
+function executeRessurreicao(slot){
+  var pend = G.pending;
+  if(!pend || (pend.type !== "ressurreicao-place" && pend.type !== "ressurreicao-confirm")) return;
+  var handCard = G.player.hand[pend.handIdx];
+  var picked = (G.player.submundo || []).filter(function(c){ return c.uid === pend.pickedUid; })[0];
+  var victim = (slot === null || slot === undefined) ? null : G.player.field[slot];
+  if(!handCard || defOf(handCard).kind !== "reviveMonster" || !picked ||
+     defOf(picked).type !== "personagem" ||
+     (slot !== null && slot !== undefined && !victim) ||
+     ((slot === null || slot === undefined) && fieldChars("player").length >= 3)){
+    clearSelection();
+    hint("Não deu para usar a <b>Ressurreição</b> agora. A carta não foi gasta.");
+    render(); return;
+  }
+  if(defOf(handCard).cost > G.player.fe){
+    clearSelection();
+    hint("Fé insuficiente para <b>Ressurreição</b>. A carta não foi gasta.");
+    render(); return;
+  }
+  var pickedName = esc(defOf(picked).name);
+  var victimName = victim ? esc(defOf(victim).name) : null;
+  clearSelection();
+  consumeHandCard("player", pend.handIdx);
+  if(reviveFromSubmundo("player", "player", picked, victim ? slot : undefined)){
+    logMsg(victim
+      ? "Você usou <b>Ressurreição</b>: <b>" + pickedName + "</b> voltou do seu Submundo por cima de <b>" +
+        victimName + "</b>, que foi para o seu Submundo no lugar — só os 5 de Fé da Ressurreição!"
+      : "Você usou <b>Ressurreição</b>: <b>" + pickedName +
+        "</b> voltou do seu Submundo direto ao campo, com a vida cheia!", "good");
+  }
+  hint(defaultHint());
+  render();
 }
 function doSacrificeConfirm(){
   if(!G.pending || G.pending.type !== "sacrifice") return;
@@ -798,6 +904,20 @@ function aiAbilityWorth(caster){
   }
   if(kind === "stealFe") return G.player.fe >= 4;
   if(kind === "destroyOne") return fieldChars("player").length > 0;
+  if(kind === "mountAlly"){
+    /* Montaria Alada custa o próprio Pégaso: só vale para fechar o jogo,
+       levar um aliado de ATQ alto por cima dos defensores, ou aproveitar
+       um Pégaso já quase caindo. Sem defensores, ataque normal resolve. */
+    var riders = fieldChars("enemy").filter(function(c){
+      return c !== caster && c.stunned === 0;
+    });
+    if(!riders.length) return false;
+    var bestAtk = riders.reduce(function(a,c){ return Math.max(a, effAtk(c)); }, 0);
+    if(bestAtk >= G.player.gloria) return true;
+    if(!fieldChars("player").length) return false;
+    return bestAtk >= 8 || (bestAtk >= 6 && caster.hp <= 5) ||
+      (bestAtk >= 5 && caster.hp <= 3);
+  }
   return true;
 }
 async function aiUseOneCommand(){
@@ -816,17 +936,42 @@ async function aiUseOneCommand(){
       return true;
     }
   }
-  /* Ressurreição: traz a carta mais cara do próprio Submundo (só paga os 5 dela) */
+  /* Ressurreição: traz a carta mais cara do próprio Submundo (só paga os 5 dela).
+     Com o campo cheio, troca a carta mais fraca em campo pela forte do
+     Submundo quando vale a pena: bem mais cara, ou um pouco mais cara
+     por uma carta já quase caindo. Aura/habilidade ativa em campo
+     pesa no valor, para a máquina não trocar fora quem está segurando o lado. */
   var ressIdx = aiHandIdx(function(d){ return d.kind === "reviveMonster" && d.cost <= G.enemy.fe; });
-  if(ressIdx >= 0 && fieldChars("enemy").length < 3 && ownSubmundoChars("enemy").length){
+  if(ressIdx >= 0 && ownSubmundoChars("enemy").length){
     var monster = ownSubmundoChars("enemy").slice()
       .sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
-    consumeHandCard("enemy", ressIdx);
-    if(reviveFromSubmundo("enemy", "enemy", monster))
-      logMsg("O oponente usou <b>Ressurreição</b>: <b>" + esc(defOf(monster).name) +
-        "</b> voltou do Submundo dele direto ao campo, com a vida cheia!");
-    render();
-    return true;
+    if(fieldChars("enemy").length < 3){
+      consumeHandCard("enemy", ressIdx);
+      if(reviveFromSubmundo("enemy", "enemy", monster))
+        logMsg("O oponente usou <b>Ressurreição</b>: <b>" + esc(defOf(monster).name) +
+          "</b> voltou do Submundo dele direto ao campo, com a vida cheia!");
+      render();
+      return true;
+    }
+    var weakSlot = -1, weakScore = Infinity;
+    G.enemy.field.forEach(function(c, i){
+      if(!c) return;
+      var score = defOf(c).cost * 10 + c.hp +
+        ((c.auraOn || c.tickOn) ? 20 : 0) + (c.thorns > 0 ? 5 : 0);
+      if(score < weakScore){ weakScore = score; weakSlot = i; }
+    });
+    var weak = weakSlot >= 0 ? G.enemy.field[weakSlot] : null;
+    if(weak && (defOf(monster).cost >= defOf(weak).cost + 3 ||
+        (defOf(monster).cost >= defOf(weak).cost + 2 && weak.hp * 3 <= effMaxHp(weak)))){
+      var weakName = esc(defOf(weak).name);
+      consumeHandCard("enemy", ressIdx);
+      if(reviveFromSubmundo("enemy", "enemy", monster, weakSlot))
+        logMsg("O oponente usou <b>Ressurreição</b>: <b>" + esc(defOf(monster).name) +
+          "</b> voltou do Submundo dele por cima de <b>" + weakName +
+          "</b>, que foi para o Submundo dele no lugar!");
+      render();
+      return true;
+    }
   }
   var myChars = fieldChars("enemy").filter(function(c){ return c.stunned === 0; });
   if(!myChars.length) return false;
@@ -843,7 +988,12 @@ async function aiUseOneCommand(){
       var target = null;
       var kind = defOf(caster).ability.kind;
       var foes = fieldChars("player");
-      if(kind === "reviveSubmundo"){
+      if(kind === "mountAlly"){
+        /* leva o aliado de maior ATQ (nunca o próprio Pégaso) */
+        target = fieldChars("enemy").filter(function(c){
+            return c !== caster && c.stunned === 0;
+          }).sort(function(a,b){ return effAtk(b) - effAtk(a); })[0] || null;
+      } else if(kind === "reviveSubmundo"){
         /* Hades da máquina também traz de qualquer Submundo */
         target = (G.enemy.submundo || []).concat(G.player.submundo || []).slice()
           .sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0] || null;
@@ -1260,6 +1410,7 @@ function renderCollection(){
       d.gender === "f" ? "fêmea femea" : d.gender === "m" ? "macho" : "",
       d.aff ? AFF[d.aff].label : "",
       d.ability ? d.ability.name + " " + d.ability.desc : "",
+      d.passive ? d.passive.name + " passiva " + d.passive.desc : "",
       d.desc || "", d.flavor || ""].join(" ").toLowerCase();
     return hay.indexOf(q) >= 0;
   });
@@ -1315,32 +1466,19 @@ function openCardDetail(defId, inst, side){
       (d.gender === "f" ? "fêmea" : "macho") + " · custa <b>" + d.cost +
       " de Fé</b> para invocar.</p>" +
       "<p><b>ATQ " + d.atk + " · DEF " + d.def + " · Vida " + d.hp + "</b>" +
-      (d.fly ? " · <b>Voa</b>: pode atacar a Glória mesmo com defensores em campo." : "") + "</p>" +
-      "<p>Habilidade <b>" + esc(d.ability.name) + "</b>" + abilityState + ": " + esc(d.ability.desc) +
-      " Ela só começa a valer depois de jogar uma carta de Comando <b>Habilidade</b> sobre a carta (1× por turno)." +
-      (["damageOne","damageAll"].indexOf(d.ability.kind) >= 0
-        ? " O dano dela é reduzido pela DEF do alvo, mínimo 1 — só o Devorar o Tempo do Cronos ignora a DEF."
-        : d.ability.kind === "tickDamageAll"
-          ? " Esse dano ignora a DEF: vai direto na vida."
-          : "") + "</p>" +
-      (scen ? "<p>No cenário <b>" + esc(scen.name) + "</b>, ganha <b>+3 de ATQ e +3 de Vida</b> (vai para " +
-        (d.atk + 3) + " de ATQ e " + (d.hp + 3) + " de Vida).</p>" : "") +
-      "<p>Está no sorteio dos baralhos do <b>duelo</b>" +
-        (["leao","satiro","harpia","cila"].indexOf(d.id) >= 0
-          ? " e também aparece como monstro das salas da <b>campanha</b>."
-          : PARTY_CHOICES.indexOf(d.id) >= 0
-            ? " e pode ser escolhido para o <b>grupo da campanha</b>." : ".") + "</p>";
+      (d.fly ? " · <b>Voa</b>" : "") + "</p>" +
+      "<p>Habilidade <b>" + esc(d.ability.name) + "</b>" + abilityState + ": " + esc(d.ability.desc) + "</p>" +
+      (d.passive ? "<p><b>" + esc(d.passive.name) + " (passiva)</b>: " + esc(d.passive.desc) + "</p>" : "") +
+      (scen ? "<p>Cenário <b>" + esc(scen.name) + "</b>: +3 ATQ/+3 Vida.</p>" : "");
   } else if(d.type === "comando"){
     info += "<p><b>Carta de Comando</b> · custa <b>" + d.cost + " de Fé</b>.</p>" +
       "<p>" + esc(d.desc) + "</p>" +
-      "<p>Cada baralho do duelo tem <b>" + d.count + (d.count === 1 ? " cópia" : " cópias") +
-      "</b> desta carta. Sem comando, personagem nenhum ataca nem usa habilidade.</p>";
+      "<p><b>" + d.count + (d.count === 1 ? " cópia" : " cópias") + "</b> por baralho do duelo.</p>";
   } else {
     var buffed = CHARACTERS.concat(CAMPAIGN_CHARS).filter(function(c){ return c.aff === d.aff; });
     info += "<p><b>Carta de Cenário · " + esc(AFF[d.aff].label) + "</b> · custa <b>" + d.cost + " de Fé</b>.</p>" +
-      "<p>" + esc(d.desc) + " Vale para os dois lados do campo, e só um cenário fica ativo por vez — jogar outro troca o campo e o tabuleiro muda de visual.</p>" +
-      "<p>Quem fica mais forte aqui: <b>" + buffed.map(function(c){ return esc(c.name); }).join(", ") + "</b>.</p>" +
-      "<p>Cada baralho do duelo sorteia 4 dos 6 cenários, com <b>1 cópia de cada um</b> — o espaço das cópias duplicadas virou cartas de Ataque e Habilidade extras. Na campanha são 3 cenários sorteados, em 2 cópias.</p>";
+      "<p>" + esc(d.desc) + "</p>" +
+      "<p>Quem fica mais forte aqui: <b>" + buffed.map(function(c){ return esc(c.name); }).join(", ") + "</b>.</p>";
   }
   if(d.flavor) info += '<p><i>“' + esc(d.flavor) + '”</i></p>';
   $("#card-detail").innerHTML =
@@ -1514,20 +1652,29 @@ document.addEventListener("click", function(ev){
       if(!picked) break;
       var pendSub = G.pending;
       if(pendSub.type === "command-submundo"){
-        /* Ressurreição: só monstro do próprio Submundo, campo com espaço */
-        if(pickSide !== "player" || defOf(picked).tier !== "Monstro") break;
-        if(fieldChars("player").length >= 3){
-          hint("Seu campo está cheio: a <b>Ressurreição</b> não foi gasta.");
+        /* Ressurreição: qualquer personagem do próprio Submundo.
+           Campo cheio não bloqueia: depois do pick, o jogador escolhe
+           qual carta sua em campo sai para o Submundo no lugar (com
+           espaço, pode trazer direto ou trocar mesmo assim). Nada é
+           gasto até confirmar na barra sob o campo. */
+        if(pickSide !== "player" || defOf(picked).type !== "personagem") break;
+        var ressHand = G.player.hand[pendSub.handIdx];
+        if(!ressHand || defOf(ressHand).kind !== "reviveMonster" ||
+           defOf(ressHand).cost > G.player.fe){
+          $("#overlay-submundo").classList.remove("open");
+          clearSelection();
+          hint("Não deu para usar a <b>Ressurreição</b> agora. A carta não foi gasta.");
           render(); break;
         }
         $("#overlay-submundo").classList.remove("open");
-        clearSelection();
-        consumeHandCard("player", pendSub.handIdx);
-        if(reviveFromSubmundo("player", "player", picked))
-          logMsg("Você usou <b>Ressurreição</b>: <b>" + esc(defOf(picked).name) +
-            "</b> voltou do seu Submundo direto ao campo, com a vida cheia!", "good");
-        hint(defaultHint());
+        G.selectedHand = null;
+        G.pending = {type: "ressurreicao-place", handIdx: pendSub.handIdx,
+          pickedUid: picked.uid, cmdId: pendSub.cmdId};
+        hint(fieldChars("player").length >= 3
+          ? "<b>" + esc(defOf(picked).name) + "</b> volta por cima de uma carta sua: toque em quem sai para o Submundo."
+          : "<b>" + esc(defOf(picked).name) + "</b> volta com a vida cheia: traga direto ou toque numa carta sua para trocar.");
         render();
+        scrollToRessBar();
         break;
       }
       $("#overlay-submundo").classList.remove("open");
@@ -1541,6 +1688,32 @@ document.addEventListener("click", function(ev){
     }
     case "play-ressurreicao":
       doPlayRessurreicao();
+      break;
+    case "ressurreicao-direct":
+      executeRessurreicao(null);
+      break;
+    case "ressurreicao-confirm":
+      if(G && G.pending && G.pending.type === "ressurreicao-confirm")
+        executeRessurreicao(G.pending.slot);
+      break;
+    case "ressurreicao-back":
+      if(G && G.pending && G.pending.type === "ressurreicao-confirm"){
+        G.pending = {type: "ressurreicao-place", handIdx: G.pending.handIdx,
+          pickedUid: G.pending.pickedUid, cmdId: G.pending.cmdId};
+        hint(fieldChars("player").length >= 3
+          ? "Toque na carta sua em campo que sai para o Submundo, ou cancele sem gastar nada."
+          : "Traga direto ou toque numa carta sua em campo para trocar. Cancelar não gasta nada.");
+        render();
+        scrollToRessBar();
+      }
+      break;
+    case "ressurreicao-repick":
+      if(G && G.pending && G.pending.type === "ressurreicao-place"){
+        G.pending = {type: "command-submundo", handIdx: G.pending.handIdx, cmdId: G.pending.cmdId};
+        hint("<b>Ressurreição</b>: escolha outra carta do <b>seu Submundo</b>. Cancelar não gasta nada.");
+        render();
+        $("#overlay-submundo").classList.add("open");
+      }
       break;
     case "sacrifice-confirm":
       doSacrificeConfirm();
