@@ -105,7 +105,15 @@ async function onlineJoin(codeRaw){
         return;
       }
     }
-    var r = await onlineApi({op: "join", code: code});
+    /* 404 pode ser instância da função sem a sala na memória: repete
+       algumas vezes antes de desistir (código errado também demora
+       um pouquinho mais para dar erro, tudo bem). */
+    var r = null;
+    for(var attempt = 0; attempt < 5; attempt++){
+      r = await onlineApi({op: "join", code: code});
+      if(r.data.ok || r.status !== 404) break;
+      await new Promise(function(resolve){ setTimeout(resolve, 900); });
+    }
     if(!r.data.ok) throw new Error(r.data.error || "Não deu para entrar na sala.");
     ONLINE.code = r.data.code; ONLINE.token = r.data.token;
     ONLINE.active = true; ONLINE.overShown = false;
@@ -127,20 +135,46 @@ async function onlineReconnect(){
     onlineStartPolling();
   } catch(e){ onlineMsg(esc(e.message), true); }
 }
+/* Long-polling: esperando o amigo (entrar, jogar ou aceitar
+   revanche), fica UMA requisição aberta e o servidor só responde
+   quando algo muda — parado, quase zero requisição. No seu turno,
+   só um heartbeat lento (detecta desistência). Aba oculta: nada,
+   busca ao voltar. O desenho antigo — poll fixo de 1,5s dos dois
+   lados, inclusive no próprio turno, na tela de fim e com a aba
+   esquecida aberta — estourou o limite gratuito do Blob num dia. */
+function onlineWaitingFriend(){
+  if(ONLINE.status === "waiting" || ONLINE.status === "over") return true;
+  return !!(G && G.turn !== "player" && !G.over);
+}
+function onlinePollDelay(){
+  if(document.hidden) return 15000;
+  if(onlineWaitingFriend()) return 300; /* long-poll já esperou no servidor */
+  return 12000; /* seu turno: heartbeat lento */
+}
 function onlineStartPolling(){
-  if(ONLINE.pollTimer) clearInterval(ONLINE.pollTimer);
-  ONLINE.pollTimer = setInterval(onlinePoll, 1500);
+  if(ONLINE.pollTimer) clearTimeout(ONLINE.pollTimer);
+  ONLINE.pollTimer = setTimeout(onlinePollLoop, 300);
 }
 function onlineStop(){
   ONLINE.active = false;
-  if(ONLINE.pollTimer) clearInterval(ONLINE.pollTimer);
+  if(ONLINE.pollTimer) clearTimeout(ONLINE.pollTimer);
   ONLINE.pollTimer = null;
+}
+async function onlinePollLoop(){
+  if(!ONLINE.active) return;
+  await onlinePoll();
+  if(ONLINE.active) ONLINE.pollTimer = setTimeout(onlinePollLoop, onlinePollDelay());
 }
 async function onlinePoll(){
   if(!ONLINE.active || ONLINE.sending) return;
+  if(document.hidden) return; /* volta a buscar no visibilitychange */
   try {
-    var r = await onlineApi({op: "state", code: ONLINE.code, token: ONLINE.token});
+    var wait = onlineWaitingFriend() ? 25000 : 0;
+    var r = await onlineApi({op: "state", code: ONLINE.code, token: ONLINE.token,
+      sinceVersion: ONLINE.version, wait: wait});
     if(r.data.ok) onlineApply(r.data);
+    /* 404 aqui pode ser só outra instância da função sem a sala na
+       memória: ignora e o próximo poll tenta de novo. */
   } catch(e){ /* sem internet por um instante: o próximo poll tenta de novo */ }
 }
 function onlineApply(data){
@@ -225,8 +259,15 @@ async function onlineSend(action){
   if(ONLINE.sending) return;
   ONLINE.sending = true;
   try {
-    var r = await onlineApi({op: "action", code: ONLINE.code, token: ONLINE.token,
-      version: ONLINE.version, action: action});
+    /* 404 = instância sem a sala na memória: repete a mesma jogada.
+       A checagem de versão no servidor impede aplicar duas vezes. */
+    var r = null;
+    for(var attempt = 0; attempt < 5; attempt++){
+      r = await onlineApi({op: "action", code: ONLINE.code, token: ONLINE.token,
+        version: ONLINE.version, action: action});
+      if(r.status !== 404) break;
+      await new Promise(function(resolve){ setTimeout(resolve, 700); });
+    }
     if(r.data.game || r.data.status) onlineApply(r.data);
     if(!r.data.ok && r.data.error) hint("<b>" + esc(r.data.error) + "</b>");
     if(r.data.ok){

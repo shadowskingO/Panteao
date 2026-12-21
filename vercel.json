@@ -1,7 +1,7 @@
 {
  "functions": {
   "api/room.js": {
-   "maxDuration": 15,
+   "maxDuration": 30,
    "includeFiles": "{game1.js,game2.js,game3.js,lib/server-part.js}"
   }
  },
