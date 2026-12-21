@@ -88,6 +88,12 @@ function resolveAbility(caster, target){
       render();
       fieldChars(side).forEach(function(t){ spawnFloat(t.uid, "+3 DEF", "info"); });
       break;
+    case "auraHalve":
+      caster.auraOn = true;
+      logMsg("A <b>Mãe Terra</b> abraçou o campo: enquanto Gaia estiver em campo, todo dano que os personagens do lado dela (incluindo ela) receberem é reduzido pela metade, arredondando para baixo (mínimo 1), depois da DEF.");
+      render();
+      fieldChars(side).forEach(function(t){ spawnFloat(t.uid, "Mãe Terra ÷2", "info"); });
+      break;
     case "auraSea":
       caster.auraOn = true;
       logMsg("A maré subiu: todas as cartas do <b>Mar</b> aliadas ganham +3 de ATQ e +3 de DEF enquanto Poseidon estiver em campo.");
@@ -193,7 +199,7 @@ function abilityBlockReason(caster){
   var ab = defOf(caster).ability;
   var foes = fieldChars(foe);
   switch(ab.kind){
-    case "auraDef": case "auraSea":
+    case "auraDef": case "auraSea": case "auraHalve":
       return caster.auraOn ? "a habilidade já está ativa enquanto a carta estiver em campo" : null;
     case "tickHeal": case "tickDamageAll":
       return caster.tickOn ? "a habilidade já está ativa enquanto a carta estiver em campo" : null;
@@ -235,7 +241,7 @@ function monsterWillUseAbility(m){
   var ab = defOf(m).ability;
   if(!abilityUsable(m)) return false;
   var armKinds = {reviveArm:1, deathDefArm:1, deathDragArm:1, tickDamageAll:1,
-    auraDef:1, auraSea:1, tickHeal:1, dodgeArm:1, reflectArm:1,
+    auraDef:1, auraSea:1, auraHalve:1, tickHeal:1, dodgeArm:1, reflectArm:1,
     sacrificeArm:1, scalingArm:1};
   if(armKinds[ab.kind]) return true;
   if(m.abilityUsedBattle) return false;
@@ -1297,7 +1303,7 @@ function openCardDetail(defId, inst, side){
       var armed = armedLabels(inst).filter(function(t){
         return t.indexOf(d.ability.name) !== 0;
       });
-      var continuous = ["tickHeal","tickDamageAll","auraSea","auraDef","scalingArm",
+      var continuous = ["tickHeal","tickDamageAll","auraSea","auraDef","auraHalve","scalingArm",
         "dodgeArm","reflectArm","reviveArm","sacrificeArm","deathDefArm","deathDragArm"]
         .indexOf(d.ability.kind) >= 0;
       if(inst.auraOn || inst.tickOn) abilityState = " (<b>ativa em campo agora</b>)";

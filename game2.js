@@ -994,10 +994,10 @@ function scenarioCards(n, copies, chosen){
 }
 function buildDuelDecks(){
   /* Baralho de 46: 14 personagens + 28 comandos + 4 cenários.
-     Todos os 35 personagens entram no sorteio (inclusive Leão,
+     Todos os 36 personagens entram no sorteio (inclusive Leão,
      Sátiro, Harpia, Cila, Medusa e Sereia): por faixa de custo,
-     quem fica de fora da partida é sorteado (1 titã, 3 baratos e
-     3 médios descansam a cada partida), e os escolhidos são
+     quem fica de fora da partida é sorteado (2 dos 4 titãs, 3
+     baratos e 3 médios descansam a cada partida), e os escolhidos são
      divididos em pares de custo/força parecidos, um de cada par
      para cada lado: 1 titã, 3 baratos (custo até 4), 8 médios
      (5–6) e 2 caros (7+) para cada um, com a força total dos dois
@@ -1244,8 +1244,15 @@ function removeAndRegisterDeath(inst, side){
 /* Dano: ataque desconta a DEF antes de chegar aqui; dano de habilidade
    também é reduzido pela DEF do alvo (mínimo 1), exceto quando vem com
    ignoreDef — só o Devorar o Tempo do Cronos (kind "dot"). Contra-ataque
-   continua cheio. Desvio (Aquiles) e devolução (Odisseu) interceptam
-   ataque, habilidade e contra-ataque — não o dano contínuo do Cronos. */
+   é cheio (4) antes da Mãe Terra. Desvio (Aquiles) e devolução
+   (Odisseu) interceptam ataque, habilidade e contra-ataque — não o
+   dano contínuo do Cronos. Mãe Terra (Gaia ativada em campo) entra por
+   último: depois da DEF e depois de desvio/devolução, o dano final que
+   um personagem do lado dela (incluindo ela) receberia é cortado pela
+   metade, arredondando para baixo, com mínimo de 1 — vale para ataque,
+   habilidade, contra-ataque, dano devolvido e até o Devorar o Tempo
+   (2 vira 1). Destruição direta (Zeus, Atlas, Medusa) não é dano e não
+   é reduzida; dano na Glória também não. */
 function dealDamage(target, amount, opts){
   opts = opts || {};
   var source = opts.source || null;
@@ -1267,6 +1274,11 @@ function dealDamage(target, amount, opts){
       dealDamage(source, amount, {source: target, kind: "reflect"});
       return 0;
     }
+  }
+  if(auraCount(target, "auraHalve") > 0 && amount > 1){
+    var halved = Math.max(1, Math.floor(amount / 2));
+    logMsg("<b>Mãe Terra</b> protegeu <b>" + esc(defOf(target).name) + "</b>: o dano caiu de " + amount + " para " + halved + ".");
+    amount = halved;
   }
   target.hp -= amount;
   if(source) target.lastAttacker = source;

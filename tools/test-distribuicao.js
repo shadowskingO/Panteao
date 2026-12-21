@@ -1,4 +1,4 @@
-/* Distribuição do duelo: todos os 35 personagens no sorteio, quem fica
+/* Distribuição do duelo: todos os 36 personagens no sorteio, quem fica
    de fora de cada faixa é sorteado, pares equilibrados entre os lados,
    comandos espelhados e mesmo conjunto de cenários. */
 const fs = require("fs");
@@ -54,9 +54,9 @@ function sameCounts(a, b){
 }
 function power(d){ return d.cost * 10 + d.atk + d.def + Math.round(d.hp / 2); }
 
-ok(T.CHARACTERS.length === 35, "35 personagens no duelo: " + T.CHARACTERS.length);
+ok(T.CHARACTERS.length === 36, "36 personagens no duelo: " + T.CHARACTERS.length);
 ok(T.CAMPAIGN_CHARS.length === 0, "nenhum personagem exclusivo da campanha");
-["leao","satiro","harpia","cila","medusa","sereia"].forEach(id =>
+["leao","satiro","harpia","cila","medusa","sereia","gaia"].forEach(id =>
   ok(T.CHARACTERS.some(c => c.id === id), id + " está no sorteio do duelo"));
 
 const N = 10000;
@@ -100,13 +100,13 @@ for(let i = 0; i < N; i++){
   maxPowerDiff = Math.max(maxPowerDiff, Math.abs(pp - ep));
 }
 console.log("Frequências em " + N + " partidas (na partida / no seu baralho / no baralho rival):");
-["medusa","sereia","leao","satiro","harpia","cila"].forEach(id => {
+["medusa","sereia","leao","satiro","harpia","cila","gaia"].forEach(id => {
   const d = T.CHARACTERS.find(c => c.id === id);
   console.log("  " + d.name + " (custo " + d.cost + "): " +
     (100 * (inMatch[id] || 0) / N).toFixed(1) + "% / " +
     (100 * (inPlayer[id] || 0) / N).toFixed(1) + "% / " +
     (100 * (inEnemy[id] || 0) / N).toFixed(1) + "%");
-  ok((inMatch[id] || 0) / N > 0.55, id + " aparece na partida com frequência razoável");
+  ok((inMatch[id] || 0) / N > (id === "gaia" ? 0.45 : 0.55), id + " aparece na partida com frequência razoável");
   ok(Math.abs((inPlayer[id] || 0) - (inEnemy[id] || 0)) / N < 0.03,
      id + " equilibrado entre os lados");
 });

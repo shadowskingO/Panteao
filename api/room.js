@@ -13,7 +13,7 @@ const crypto = require("crypto");
 const engine = require("../lib/engine-loader.js");
 
 const GODS = ["ZEUS","HADES","ATENA","POSEIDON","ARES","APOLO","ARTEMIS","HERMES",
-  "AFRODITE","HEFESTO","DEMETER","DIONISIO","CRONOS","ATLAS","PROMETEU",
+  "AFRODITE","HEFESTO","DEMETER","DIONISIO","CRONOS","ATLAS","PROMETEU","GAIA",
   "HERCULES","AQUILES","PERSEU","TESEU","ODISSEU","MEDUSA","CERBERO",
   "PEGASO","QUIMERA","HIDRA","ESFINGE","CICLOPE","MINOTAURO","TRITAO","SEREIA"];
 const ROOM_TTL_MS = 1000 * 60 * 60 * 6; /* sala vale 6h */

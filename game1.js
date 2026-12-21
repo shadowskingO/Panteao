@@ -35,7 +35,7 @@ var AFF = {
    ataque — a única exceção é o Devorar o Tempo do Cronos, que ignora a DEF.
    kinds: damageOne, damageAll, stunOne, stunAll, stunGender, petrify,
    healAll, draw, reviveSubmundo, stealChar, buffOneAtk, mutualAttack,
-   auraDef, auraSea, tickHeal, tickDamageAll, destroyOne, wipeAll, stealFe,
+   auraDef, auraSea, auraHalve, tickHeal, tickDamageAll, destroyOne, wipeAll, stealFe,
    dodgeArm, scalingArm, reflectArm, reviveArm, tripleAttack, sacrificeArm,
    flyGloria, deathDefArm, deathDragArm */
 var CHARACTERS = [
@@ -48,6 +48,9 @@ var CHARACTERS = [
   {id:"prometeu", name:"Prometeu", tier:"Titã", aff:"fogo", role:"atacante", gender:"m", cost:8, atk:13, def:8, hp:22, glyph:"Π", icon:"flame",
    ability:{name:"Fogo Roubado", kind:"stealFe", amount:0, desc:"Rouba metade da Fé atual do inimigo para você. A sua Fé pode ultrapassar o limite ao fazer isso."},
    flavor:"Roubou o fogo dos deuses e entregou aos humanos."},
+  {id:"gaia", name:"Gaia", tier:"Titã", aff:"natureza", role:"tanque", gender:"f", cost:10, atk:9, def:11, hp:28, glyph:"Γ", icon:"leaf",
+   ability:{name:"Mãe Terra", kind:"auraHalve", amount:0, desc:"Após ativada, enquanto Gaia estiver em campo, todo dano que os personagens do lado dela (incluindo ela) receberem é reduzido pela metade, arredondando para baixo, com mínimo de 1. A redução entra depois da DEF: primeiro o dano é calculado normalmente (ataque e habilidade descontam a DEF, mínimo 1; o Devorar o Tempo do Cronos ignora a DEF), e só então a Mãe Terra corta o resultado pela metade."},
+   flavor:"A própria Terra, mãe dos titãs e dos deuses. Ninguém fere os filhos dela sem ela sentir."},
   {id:"zeus", name:"Zeus", tier:"Deus", aff:"ceu", role:"atacante", gender:"m", cost:8, atk:16, def:4, hp:16, glyph:"Ζ", icon:"bolt",
    ability:{name:"Raio Supremo", kind:"destroyOne", amount:0, desc:"Destrói qualquer carta de sua escolha em campo. Ela vai para o Submundo."},
    flavor:"Rei do Olimpo, senhor dos raios e das tempestades."},
@@ -143,7 +146,7 @@ var CHARACTERS = [
   {id:"cila", name:"Cila", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:6, atk:9, def:4, hp:15, glyph:"Σ", icon:"wave",
    ability:{name:"Entre Cila e Caríbdis", kind:"deathDragArm", amount:0, desc:"Após ativada, ao ser derrotada a carta que a derrotou é engolida junto por Caríbdis e também vai para o Submundo."}, flavor:"Seis cabeças, doze patas, nenhum barco seguro."}
 ];
-/* Sem personagem exclusivo da campanha: os 35 entram no duelo.
+/* Sem personagem exclusivo da campanha: os 36 entram no duelo.
    A constante fica vazia para os textos/contagens antigos não quebrarem. */
 var CAMPAIGN_CHARS = [];
 /* count = cópias em cada baralho de duelo (a campanha usa 2 a menos de
@@ -180,7 +183,7 @@ var SCENARIOS = [
   {id:"batalha", name:"Campo de Batalha", aff:"guerra", cost:2, glyph:"Π",
    desc:"Personagens da Guerra ganham +3 ATQ e +3 Vida.", flavor:"Ares, Atena e Hércules no elemento deles."},
   {id:"floresta", name:"Floresta Sagrada", aff:"natureza", cost:2, glyph:"Δ",
-   desc:"Personagens da Natureza ganham +3 ATQ e +3 Vida.", flavor:"Ártemis, Deméter e Dionísio entre as árvores."},
+   desc:"Personagens da Natureza ganham +3 ATQ e +3 Vida.", flavor:"Gaia, Ártemis, Deméter e Dionísio entre as árvores."},
   {id:"etna", name:"Monte Etna", aff:"fogo", cost:2, glyph:"Α",
    desc:"Personagens do Fogo ganham +3 ATQ e +3 Vida.", flavor:"Hefesto, Prometeu e Quimera sobre a lava."}
 ];
@@ -424,6 +427,7 @@ function cardHTML(inst, opts){
     if(d.fly) badgeItems += '<span class="badge">Voa</span>';
     if(auraCount(inst, "auraDef") > 0) badgeItems += '<span class="badge buff">Estratégia +' + (3 * auraCount(inst, "auraDef")) + ' DEF</span>';
     if(d.aff === "mar" && auraCount(inst, "auraSea") > 0) badgeItems += '<span class="badge buff">Maré +' + (3 * auraCount(inst, "auraSea")) + '/+' + (3 * auraCount(inst, "auraSea")) + '</span>';
+    if(auraCount(inst, "auraHalve") > 0) badgeItems += '<span class="badge buff">Mãe Terra: dano ÷2</span>';
     armedLabels(inst).forEach(function(t){ badgeItems += '<span class="badge armed">' + esc(t) + '</span>'; });
   }
   var badges = badgeItems

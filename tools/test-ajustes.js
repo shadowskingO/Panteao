@@ -296,6 +296,49 @@ function freshGame(){
 }
 
 
+/* 10b) Gaia: maior tanque, menor ATQ dos titãs, Mãe Terra */
+{
+  const g = freshGame();
+  const gaia = T.makeCard("gaia"); const gd = T.defOf(gaia);
+  ok(gd.tier === "Titã" && gd.aff === "natureza" && gd.role === "tanque" && gd.gender === "f", "Gaia titã natureza tanque fêmea");
+  ok(gd.cost === 10 && gd.atk === 9 && gd.def === 11 && gd.hp === 28, "Gaia 10/9/11/28");
+  const titans = ["cronos","atlas","prometeu"].map(id => T.defOf(T.makeCard(id)));
+  ok(titans.every(t => gd.def > t.def && gd.hp > t.hp && gd.atk < t.atk), "Gaia maior DEF/vida e menor ATQ dos titãs");
+  const ally = T.makeCard("teseu"); ally.hp = 13; /* DEF 4 */
+  const zeus = T.makeCard("zeus"); /* ATQ 16 */
+  const ciclope = T.makeCard("ciclope");
+  g.player.field[0] = gaia; g.player.field[1] = ally;
+  g.enemy.field[0] = zeus; g.enemy.field[1] = ciclope;
+  /* antes de ativar: dano cheio (16-4=12) */
+  T.resolveAttack(zeus, ally, 0);
+  ok(ally.hp === 1, "sem Mãe Terra ativada, dano cheio: " + ally.hp);
+  ally.hp = 13;
+  T.resolveAbility(gaia, null);
+  ok(gaia.auraOn, "Mãe Terra ativada");
+  /* ataque: 16-4=12 -> 6 */
+  T.resolveAttack(zeus, ally, 0);
+  ok(ally.hp === 7, "ataque 12 virou 6 com Mãe Terra: " + ally.hp);
+  /* habilidade: Pedrada 6-4=2 -> 1 */
+  T.resolveAbility(ciclope, ally);
+  ok(ally.hp === 6, "habilidade 2 virou 1: " + ally.hp);
+  /* ímpar arredonda para baixo: dano 7 -> 3; mínimo 1: dano 1 continua 1 */
+  ok(T.dealDamage(ally, 7, {source: zeus, kind: "counter"}) === 3, "7 vira 3 (para baixo)");
+  ok(T.dealDamage(ally, 1, {source: zeus, kind: "counter"}) === 1, "1 continua 1 (mínimo)");
+  /* a própria Gaia também é protegida: Zeus 16-11=5 -> 2 */
+  const gaiaHp = gaia.hp;
+  T.resolveAttack(zeus, gaia, 0);
+  ok(gaia.hp === gaiaHp - 2, "Gaia protegida pela própria Mãe Terra: " + gaia.hp);
+  /* Cronos ignora DEF, mas Mãe Terra corta: 2 -> 1 */
+  const cronos = T.makeCard("cronos"); cronos.tickOn = true;
+  g.enemy.field[0] = cronos; g.enemy.field[1] = null;
+  const allyHp = ally.hp;
+  T.continuousTicks("enemy");
+  ok(ally.hp === allyHp - 1, "Devorar o Tempo 2 virou 1 no aliado: " + ally.hp);
+  /* Gaia sai de campo: proteção acaba */
+  g.player.field[0] = null;
+  ok(T.dealDamage(ally, 8, {source: cronos, kind: "counter"}) === 8, "sem Gaia em campo, dano volta cheio");
+}
+
 /* 11) IA dissipa cenário que favorece o jogador */
 (async function(){
   const g = freshGame();
