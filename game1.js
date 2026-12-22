@@ -660,8 +660,14 @@ function fieldHTML(side){
   for(var i = 0; i < 3; i++){
     var inst = p.field[i];
     if(!inst){
+      /* espaço livre só convida a invocar se a Fé cobre o custo;
+         sem Fé, o caminho é a troca livre tocando numa carta sua
+         em campo (ou "Trocar esta carta") — nunca um clique que
+         só responde "Fé insuficiente" */
       var summonable = side === "player" && G.selectedHand !== null &&
-        defOf(G.player.hand[G.selectedHand]).type === "personagem" && G.turn === "player" && !G.busy;
+        defOf(G.player.hand[G.selectedHand]).type === "personagem" &&
+        defOf(G.player.hand[G.selectedHand]).cost <= G.player.fe &&
+        G.turn === "player" && !G.busy;
       html += '<div class="slot' + (summonable ? " summonable" : "") + '"' +
         (summonable ? ' data-action="summon-slot" data-slot="' + i + '" role="button" tabindex="0"' : "") +
         '>Espaço livre</div>';
@@ -904,7 +910,10 @@ function actionBarHTML(){
   }
   if(sel && !G.pending && G.turn === "player" && !G.busy && !G.over){
     var d = defOf(sel);
-    if(d.type === "personagem" && fieldChars("player").length < 3){ hasPrimary = true; btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>'; }
+    /* sem Fé pro custo, nada de botão Invocar que só bloqueia:
+       sobra "Trocar esta carta" e tocar numa carta sua em campo
+       para a troca livre (a dica já explica) */
+    if(d.type === "personagem" && fieldChars("player").length < 3 && d.cost <= G.player.fe){ hasPrimary = true; btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>'; }
     if(d.type === "cenario"){ hasPrimary = true; btns += '<button class="btn" data-action="play-scenario">Ativar cenário (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "inspire"){ hasPrimary = true; btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "reviveMonster"){ hasPrimary = true; btns += '<button class="btn" data-action="play-ressurreicao">Usar Ressurreição (' + d.cost + ' Fé)</button>'; }

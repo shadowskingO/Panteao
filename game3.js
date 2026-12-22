@@ -931,10 +931,14 @@ function doSacrificeConfirm(){
    confirmação na barra sob o campo — nada sai de campo sem confirmar,
    e cancelar não gasta nada. */
 function doSacrificeFreeStart(slot, uid){
-  if(!G || G.busy || G.over || G.turn !== "player" || G.pending || G.selectedHand !== null) return;
+  if(!G || G.busy || G.over || G.turn !== "player" || flockInProgress()) return;
   var victim = G.player.field[slot];
   if(!victim || victim.uid !== uid) return;
+  /* armar o sacrifício cancela qualquer seleção/ação armada anterior,
+     sem gastar carta nem Fé */
+  clearSelection();
   $("#overlay-card").classList.remove("open");
+  $("#overlay-submundo").classList.remove("open");
   G.pending = {type: "sacrifice-free", slot: slot, uid: uid};
   hint("Sacrificar <b>" + esc(defOf(victim).name) + "</b> de graça para o seu Submundo? " +
     "Confirme na barra abaixo do campo ou cancele — cancelar não gasta nada.");
@@ -1747,13 +1751,15 @@ function openCardDetail(defId, inst, side){
       "<p>Quem fica mais forte aqui: <b>" + buffed.map(function(c){ return esc(c.name); }).join(", ") + "</b>.</p>";
   }
   if(d.flavor) info += '<p><i>“' + esc(d.flavor) + '”</i></p>';
-  /* Sacrifício grátis: só na SUA carta em campo, no seu turno e com
-     nada escolhido/pendente (com ataque ou comando armado, tocar na
-     carta continua só abrindo o detalhe, sem cancelar nada). O botão
-     só arma a confirmação na barra sob o campo. */
+  /* Sacrifício grátis: na SUA carta em campo, no seu turno, SEMPRE
+     visível na carta aberta — mesmo com carta da mão selecionada ou
+     outra ação armada (era assim que a opção "sumia" para o jogador:
+     ele abria a carta com algo escolhido e o botão não estava lá).
+     Só a Revoada em andamento esconde, porque ela não pode cancelar.
+     O botão só arma a confirmação na barra sob o campo. */
   if(inst && d.type === "personagem" && side === "player" && G &&
-     G.turn === "player" && !G.busy && !G.over && !G.pending &&
-     G.selectedHand === null && G.player.field.indexOf(inst) >= 0){
+     G.turn === "player" && !G.busy && !G.over && !flockInProgress() &&
+     G.player.field.indexOf(inst) >= 0){
     info += "<p><b>Sacrifício grátis:</b> mandar <b>" + esc(d.name) +
       "</b> direto para o seu Submundo, sem custo de Fé e sem disparar habilidade de queda, " +
       "liberando o espaço" + (G.mode === "campaign" ? " — na campanha, ela fica caída até ser revivida" : "") +
