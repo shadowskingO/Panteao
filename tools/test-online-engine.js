@@ -1,7 +1,7 @@
 /* Teste local do motor online: dois jogadores alternando jogadas,
    serializando/restaurando o estado a cada ação (como o servidor faz). */
 const engine = require("../lib/engine.js");
-let room = { code: "ZEUS", swappedBy: { player: false, enemy: false }, freeAttack: null };
+let room = { code: "ZEUS", swappedBy: { player: false, enemy: false }, freeAttack: null, flock: null };
 let state = engine.createDuel();
 
 function act(side, action) {
@@ -75,6 +75,16 @@ for (let round = 0; round < 60; round++) {
           }
         }
         if (progressed) break;
+      }
+      // Revoada em Bando: completa os ataques que faltam, alvo um a um
+      while (room.flock && room.flock.side === side) {
+        g = G();
+        if (g.over) break;
+        const foesF = g[side === "player" ? "enemy" : "player"].field.filter(Boolean);
+        try {
+          act(side, { type: "flockHit", targetUid: foesF.length ? foesF[0].uid : "gloria" });
+          actions++; abilities++;
+        } catch (e) { if (!e.onlineError) throw e; room.flock = null; }
       }
       // golpe extra da Fúria
       if (room.freeAttack && room.freeAttack.side === side) {

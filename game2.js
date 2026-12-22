@@ -323,11 +323,25 @@ function startAmbience(scen){
   }
   var nodes = {out: out, sources: sources, timer: null};
   SOUND.ambNodes = nodes;
-  if(scen === "olimpo"){
-    /* trovões graves rolando ao fundo, de tempos em tempos, só
-       enquanto a Tempestade estiver no campo: o agendador morre no
-       stopAmbience e cada trovão sai pelo ganho da ambiência, então
-       trocar o cenário corta a chuva e o trovão juntos. */
+  /* camada natural do cenário (loop em arquivo leve), pelo mesmo ganho
+     da ambiência: entra/sai com fade e para junto ao trocar o campo
+     ou desligar o som. Carrega sob demanda, só a do cenário ativo. */
+  var layer = NATURAL_LAYERS[scen];
+  if(layer){
+    loadAudioFile(layer.src).then(function(buffer){
+      if(!buffer || SOUND.ambNodes !== nodes || !SOUND.on || !SOUND.playing) return;
+      var src = ctx.createBufferSource();
+      src.buffer = buffer; src.loop = true;
+      var g = ctx.createGain(); g.gain.value = layer.vol;
+      src.connect(g); g.connect(nodes.out);
+      src.start();
+      nodes.sources.push(src);
+    });
+  }
+  if(false && scen === "olimpo"){
+    /* trovão sintetizado desligado: quem troveja agora é a camada
+       natural (camada-tempestade.mp3, trovões do Mateus com estalo
+       domado) em loop junto da chuva sintetizada. */
     var rollThunder = function(first){
       nodes.timer = setTimeout(function(){
         if(SOUND.ambNodes !== nodes) return;
@@ -356,15 +370,18 @@ var MUSIC = {
   oceano:  {step:0.37, strings:0.019, stringEvery:4, choir:0.036, choirEvery:2,
             brass:0.016, lyre:0.04, flute:0.015, shield:[], shieldVol:0,
             drums:{0:0.11, 8:0.09, 12:0.065}},
+  /* Tempestade: sem lira pontuando nem clang de escudo (o "tu tu" agudo) */
   olimpo:  {step:0.29, strings:0.033, stringEvery:2, choir:0.056, choirEvery:1,
-            brass:0.036, lyre:0.03, shield:[4, 12], shieldVol:0.022,
+            brass:0.036, lyre:0, shield:[], shieldVol:0,
             drums:{0:0.18, 4:0.11, 8:0.165, 11:0.08, 12:0.125, 14:0.085}},
   /* Submundo não usa a marcha: andamento bem lento e o lamento de
      Orfeu (scheduleOrpheusStep), sem tambor, escudo, metal nem ostinato */
   "submundo-cen": {step:0.68, orpheus:true},
-  batalha: {step:0.27, strings:0.036, stringEvery:2, choir:0.06, choirEvery:1,
-            brass:0.04, brassExtra:true, lyre:0.028, shield:[4, 8, 12, 14], shieldVol:0.03,
-            drums:{0:0.2, 2:0.08, 4:0.135, 6:0.09, 7:0.07, 8:0.19, 10:0.09, 12:0.145, 14:0.1, 15:0.07}},
+  /* Batalha: marcha baixa e discreta atrás dos tambores naturais,
+     sem lira pontuando nem clang de escudo (o "tu tu" agudo) */
+  batalha: {step:0.27, strings:0.02, stringEvery:2, choir:0.033, choirEvery:1,
+            brass:0.022, brassExtra:true, lyre:0, shield:[], shieldVol:0,
+            drums:{0:0.11, 2:0.045, 4:0.075, 6:0.05, 7:0.04, 8:0.105, 10:0.05, 12:0.08, 14:0.055, 15:0.04}},
   floresta:{step:0.36, strings:0.017, stringEvery:4, choir:0.03, choirEvery:2,
             brass:0.012, lyre:0.042, flute:0.018, shield:[], shieldVol:0,
             drums:{0:0.1, 8:0.08}},
@@ -461,10 +478,10 @@ function scheduleStep(step, bar, t){
   /* golpe de metal no dominante, puxando o ciclo de volta ao início */
   if(step === 12 && bar % 4 === 3)
     brassNote(root + 12, t, cfg.brass * 0.95, cfg.step * 4);
-  /* lira pontuando, espaçada, por cima da marcha */
-  if(step === 6 && bar % 2 === 1)
+  /* lira pontuando, espaçada, por cima da marcha (fora na Tempestade/Batalha) */
+  if(cfg.lyre && step === 6 && bar % 2 === 1)
     pluck(root + 24 + MUSIC_THIRDS[bar % 4] + 7, t, cfg.lyre, 1.7);
-  if(step === 14 && bar % 4 === 2)
+  if(cfg.lyre && step === 14 && bar % 4 === 2)
     pluck(root + 31, t, cfg.lyre * 0.85, 1.5);
   /* eventos de ambiência, sorteados por compasso (os trovões da
      Tempestade vêm do agendador da própria ambiência, pra pararem
@@ -474,8 +491,7 @@ function scheduleStep(step, bar, t){
       birdChirps(t + Math.random() * 1.6);
     if(scen === "etna" && Math.random() < 0.4)
       noiseHit(t + Math.random() * 1.5, 2.2, "lowpass", 190, 60, 0.09, 0.5, 0.5);
-    if(scen === "batalha" && Math.random() < 0.2)
-      warHorn(t + Math.random() * 1.2);
+    /* sem trompa de guerra na Batalha: os tambores naturais mandam */
     if(scen === "oceano" && Math.random() < 0.16)
       bellNote(76, t + Math.random() * 1.5, 0.012);
   }
@@ -698,18 +714,16 @@ function sfxCard(deep){
   if(deep) drumHit(t + 0.04, 0.09, 96);
 }
 function sfxAttack(){
-  if(!sfxReady()) return;
-  var t = SOUND.ctx.currentTime;
-  noiseHit(t, 0.24, "bandpass", 3300, 650, 0.095, 1.3, 0.015, SOUND.sfx);
-  drumHit(t + 0.09, 0.17, 104);
-  shieldHit(t + 0.09, 0.045, SOUND.sfx);
-  noiseHit(t + 0.09, 0.16, "highpass", 4200, 5200, 0.028, 0.7, 0.01, SOUND.sfx);
+  /* "aute" grave de impacto (arquivo aprovado) */
+  playSfxFile("carta");
+}
+function sfxGloria(){
+  /* crítico RPG (arquivo aprovado): dano direto na Glória */
+  playSfxFile("gloria");
 }
 function sfxAbility(){
-  if(!sfxReady()) return;
-  var t = SOUND.ctx.currentTime;
-  [76, 81, 88].forEach(function(m, i){ pluck(m, t + i * 0.075, 0.046, 1.3); });
-  noiseHit(t, 0.55, "highpass", 5600, 7600, 0.016, 0.7, 0.12, SOUND.sfx);
+  /* coro "ooooh" grave curto (arquivo aprovado) */
+  playSfxFile("habilidade");
 }
 function sfxScenario(scen){
   if(!sfxReady()) return;
@@ -734,11 +748,8 @@ function sfxScenario(scen){
   brassNote(62, t + 0.06, 0.032, 1.5);
   bellNote(45, t, 0.06);
   if(scen === "olimpo"){
-    /* o trovão de entrada vem da ambiência que começa logo em seguida
-       (audioSetScenario), pra parar junto se o campo mudar; se a
-       Tempestade já estava ativa, rola um aqui, pelo mesmo caminho */
-    if(SOUND.ambNodes && SOUND.ambScenario === "olimpo")
-      thunderHit(t + 0.15, 0.16, SOUND.ambNodes.out);
+    /* trovão de entrada é o da camada natural, que começa logo em
+       seguida (audioSetScenario) e para junto se o campo mudar */
   }
   else if(scen === "oceano") noiseHit(t, 1.6, "lowpass", 380, 980, 0.065, 0.5, 0.6);
   else if(scen === "etna"){
@@ -747,7 +758,6 @@ function sfxScenario(scen){
   }
   else if(scen === "batalha"){
     drumHit(t + 0.24, 0.15, 128); drumHit(t + 0.46, 0.18, 118);
-    shieldHit(t + 0.46, 0.05, SOUND.sfx);
   }
   else if(scen === "floresta") birdChirps(t + 0.3);
 }
@@ -957,7 +967,7 @@ function render(){
   if(!G) return;
   $("#board").innerHTML =
     playerBarHTML("enemy") + fieldHTML("enemy") + centerHTML() +
-    fieldHTML("player") + ressurreicaoBarHTML() + playerBarHTML("player") + handHTML() + actionBarHTML();
+    fieldHTML("player") + ressurreicaoBarHTML() + sacrificeFreeBarHTML() + playerBarHTML("player") + handHTML() + actionBarHTML();
   updateSubmundoPanel();
   $("#log").innerHTML = G.log.map(function(l){
     return '<li class="' + l.cls + '">' + l.html + '</li>';
@@ -993,73 +1003,74 @@ function scenarioCards(n, copies, chosen){
   return cards;
 }
 function buildDuelDecks(){
-  /* Baralho de 46: 14 personagens + 28 comandos + 4 cenários.
-     Todos os 36 personagens entram no sorteio (inclusive Leão,
-     Sátiro, Harpia, Cila, Medusa e Sereia): por faixa de custo,
-     quem fica de fora da partida é sorteado (2 dos 4 titãs, 3
-     baratos e 3 médios descansam a cada partida), e os escolhidos são
-     divididos em pares de custo/força parecidos, um de cada par
-     para cada lado: 1 titã, 3 baratos (custo até 4), 8 médios
-     (5–6) e 2 caros (7+) para cada um, com a força total dos dois
-     lados equilibrada. Comandos espelhados
-     (mesma composição dos dois lados, incluindo 2 Ressurreições e
-     2 Dissipar o Campo) e o
-     mesmo conjunto de 4 cenários. O baralho é montado em 4 pacotes
-     de 11 cartas com personagens/ações/cenário distribuídos em cada
-     pacote, para nenhum lado passar a partida sem personagem na mão
-     nem só com personagem e nenhuma ação. */
+  /* Baralho de 50: 18 personagens + 28 comandos + 4 cenários.
+     TODOS os 36 personagens entram em toda partida de duelo,
+     divididos 18 para cada lado — ninguém descansa. Os 4 titãs são
+     pareados entre si (2 para cada lado) e os outros 32 são
+     ordenados por força, com uma leve variação sorteada (±8) para
+     os pares não serem sempre os mesmos, e pareados com o vizinho
+     mais parecido; de cada par, um vai para cada lado. Entre ~200
+     sorteios de lado dos pares, fica o que minimiza a diferença de
+     força total, a de custo total e a de baratos (custo até 4, sem
+     titã: são 9 no total, ideal 4 de um lado e 5 do outro; os
+     caros de custo 7+ sem titã são 4, ideal 2 e 2). Comandos
+     espelhados (mesma composição dos dois lados, incluindo 2
+     Ressurreições e 2 Dissipar o Campo) e o mesmo conjunto de 4
+     cenários. O baralho é montado em 5 pacotes de 10 cartas com
+     personagens/ações/cenário distribuídos em cada pacote, para
+     nenhum lado passar a partida sem personagem na mão nem só com
+     personagem e nenhuma ação. */
   function power(c){ return c.cost * 10 + c.atk + c.def + Math.round(c.hp / 2); }
-  function draftPairs(pool, pairs){
-    /* Quem fica de fora da faixa é sorteado a cada partida — antes o
-       corte era sempre o mais fraco da lista ordenada, e Medusa e
-       Sereia nunca entravam. Depois do sorteio, os escolhidos são
-       ordenados por força e pareados com o vizinho mais parecido;
-       o lado de cada um do par também é sorteado, escolhendo entre
-       vários sorteios o que deixa a força total dos dois lados mais
-       equilibrada. */
-    var chosen = shuffle(pool.slice()).slice(0, pairs * 2);
-    chosen.sort(function(a, b){ return power(b) - power(a); });
+  function makePairs(pool, jitter){
+    var scored = pool.map(function(c){
+      return {c: c, s: power(c) + (jitter ? Math.random() * 2 * jitter - jitter : 0)};
+    });
+    scored.sort(function(a, b){ return b.s - a.s; });
     var pairList = [];
-    for(var i = 0; i + 1 < chosen.length; i += 2)
-      pairList.push([chosen[i], chosen[i + 1]]);
-    var best = null, bestDiff = Infinity;
-    for(var t = 0; t < 40; t++){
-      var left = [], right = [], lp = 0, rp = 0;
-      pairList.forEach(function(pr){
-        if(Math.random() < 0.5){ left.push(pr[0]); right.push(pr[1]); lp += power(pr[0]); rp += power(pr[1]); }
-        else { left.push(pr[1]); right.push(pr[0]); lp += power(pr[1]); rp += power(pr[0]); }
-      });
-      var diff = Math.abs(lp - rp);
-      if(diff < bestDiff){ bestDiff = diff; best = [left, right]; }
-    }
-    return best;
+    for(var i = 0; i + 1 < scored.length; i += 2)
+      pairList.push([scored[i].c, scored[i + 1].c]);
+    return pairList;
   }
-  var titans = shuffle(CHARACTERS.filter(function(c){ return c.tier === "Titã"; }).slice()).slice(0, 2);
+  var titans = CHARACTERS.filter(function(c){ return c.tier === "Titã"; });
   var rest = CHARACTERS.filter(function(c){ return c.tier !== "Titã"; });
-  var low = draftPairs(rest.filter(function(c){ return c.cost <= 4; }), 3);
-  var mid = draftPairs(rest.filter(function(c){ return c.cost >= 5 && c.cost <= 6; }), 8);
-  var high = draftPairs(rest.filter(function(c){ return c.cost >= 7; }), 2);
-  var pChars = [titans[0]].concat(low[0], mid[0], high[0]);
-  var eChars = [titans[1]].concat(low[1], mid[1], high[1]);
+  var pairList = makePairs(titans, 0).concat(makePairs(rest, 8));
+  function cheap(c){ return c.tier !== "Titã" && c.cost <= 4 ? 1 : 0; }
+  var best = null, bestScore = Infinity;
+  for(var t = 0; t < 200; t++){
+    var left = [], right = [], lp = 0, rp = 0, lc = 0, rc = 0, lCheap = 0, rCheap = 0;
+    pairList.forEach(function(pr){
+      var l = Math.random() < 0.5 ? pr[0] : pr[1];
+      var r = l === pr[0] ? pr[1] : pr[0];
+      left.push(l); right.push(r);
+      lp += power(l); rp += power(r);
+      lc += l.cost; rc += r.cost;
+      lCheap += cheap(l); rCheap += cheap(r);
+    });
+    var score = Math.abs(lp - rp) + 4 * Math.abs(lc - rc) +
+      30 * Math.max(0, Math.abs(lCheap - rCheap) - 1);
+    if(score < bestScore){ bestScore = score; best = [left, right]; }
+  }
+  var pChars = best[0], eChars = best[1];
   var scenSet = shuffle(SCENARIOS.slice()).slice(0, 4);
   function deck(chars){
     var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
     var cmdCards = shuffle(commandDeckCards());
     var scenCards = shuffle(scenarioCards(4, 1, scenSet));
-    /* 4 pacotes (12/11/12/11 = 46): personagens 4/3/4/3, cenário 1
-       em cada, comandos completando (7 em cada pacote). O último
-       pacote do array é o topo do baralho (a compra tira do fim),
-       então a mão inicial também nasce misturada. */
-    var charCounts = [4, 3, 4, 3];
-    var packetSizes = [12, 11, 12, 11];
+    /* 5 pacotes de 10 (= 50): personagens 4/3/4/3/4, cenário 1 em
+       quatro dos pacotes (1/1/1/1/0), comandos completando cada
+       pacote até 10. O último pacote do array é o topo do baralho
+       (a compra tira do fim), então a mão inicial também nasce
+       misturada. */
+    var charCounts = [4, 3, 4, 3, 4];
+    var scenCounts = [1, 1, 1, 1, 0];
     var packets = [];
-    for(var p = 0; p < 4; p++){
+    for(var p = 0; p < 5; p++){
       var packet = charCards.splice(0, charCounts[p])
-        .concat(scenCards.splice(0, 1));
-      packet = packet.concat(cmdCards.splice(0, packetSizes[p] - packet.length));
+        .concat(scenCards.splice(0, scenCounts[p]));
+      packet = packet.concat(cmdCards.splice(0, 10 - packet.length));
       packets.push(shuffle(packet));
     }
-    return packets[0].concat(packets[1], packets[2], packets[3]);
+    return packets[0].concat(packets[1], packets[2], packets[3], packets[4]);
   }
   return {player: deck(pChars), enemy: deck(eChars)};
 }
@@ -1090,8 +1101,18 @@ function ensurePlayableHand(side){
     }
     if(give < 0){
       var chars = p.hand.filter(function(c){ return defOf(c).type === "personagem"; }).length;
+      var cmdsLeft = p.hand.filter(function(c){ return defOf(c).type === "comando"; }).length;
+      var cheapLeft = p.hand.filter(function(c){
+        var d = defOf(c); return d.type === "personagem" && d.cost <= 4;
+      }).length;
+      /* nunca devolve o único comando nem o único personagem barato:
+         era assim que uma troca desfazia a garantia da anterior
+         (mão sem barato em ~1 de cada 1000) */
       give = p.hand.findIndex(function(c){
-        return defOf(c).type !== "personagem" || chars > 2;
+        var d = defOf(c);
+        if(d.type === "comando" && cmdsLeft <= 1) return false;
+        if(d.type === "personagem" && d.cost <= 4 && cheapLeft <= 1) return false;
+        return d.type !== "personagem" || chars > 2;
       });
     }
     if(give < 0) give = p.hand.length - 1;
@@ -1388,9 +1409,19 @@ function healChar(inst, amount){
   return healed;
 }
 function damageGloria(side, amount){
+  var point = boardPoint(document.getElementById("gloria-" + side));
   G[side].gloria -= amount;
   render();
-  spawnGloriaFloat(side, "-" + amount);
+  sfxGloria();
+  var wrap = document.getElementById("board-wrap");
+  if(wrap){
+    wrap.classList.remove("board-shake");
+    void wrap.offsetWidth;
+    wrap.classList.add("board-shake");
+    setTimeout(function(){ wrap.classList.remove("board-shake"); }, 550);
+  }
+  if(point) spawnActionFloat(point, "-" + amount);
+  else spawnGloriaFloat(side, "-" + amount);
 }
 function applyScenario(cardInst, side){
   var oldAff = scenarioAff();
@@ -1490,18 +1521,22 @@ function reviveFromSubmundo(side, fromSide, inst, slot){
 function ownSubmundoChars(side){
   return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "personagem"; });
 }
-/* Sacrificar para substituir: a carta do campo vai para o Submundo
-   (sem disparar habilidades de queda) e a nova entra no mesmo lugar.
-   Grátis: paga só o custo de Fé da carta nova. */
+/* Sacrificar para substituir (troca livre): a carta do campo vai para
+   o Submundo (sem disparar habilidades de queda) e a nova entra no
+   mesmo lugar. A troca NUNCA bloqueia por Fé: paga só a Fé que tiver,
+   até o custo da carta nova — com Fé de sobra paga o custo inteiro,
+   com Fé curta paga o que tem e a troca acontece do mesmo jeito.
+   (Antes bloqueava com "Fé insuficiente" quando custo > Fé, tanto no
+   toque na carta em campo quanto aqui.) */
 function sacrificeSummon(side, handIdx, slot){
   var p = G[side];
   var inst = p.hand[handIdx];
   var victim = p.field[slot];
   if(!inst || !victim || defOf(inst).type !== "personagem") return false;
   var d = defOf(inst);
-  if(d.cost > p.fe) return false;
+  var paid = Math.min(d.cost, p.fe);
   var wasTogether = twinsTogether(side);
-  p.fe -= d.cost;
+  p.fe -= paid;
   p.hand.splice(handIdx, 1);
   resetCharState(victim);
   victim.fallen = true;
@@ -1511,26 +1546,61 @@ function sacrificeSummon(side, handIdx, slot){
   inst.hp = effMaxHp(inst);
   logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" +
     esc(defOf(victim).name) + "</b> (foi para o Submundo) para invocar <b>" + esc(d.name) +
-    "</b> no lugar, pagando só os " + d.cost + " de Fé da carta nova.");
+    "</b> no lugar" + (paid < d.cost
+      ? " — troca livre: pagou só os " + paid + " de Fé que tinha (a carta custa " + d.cost + ")."
+      : ", pagando só os " + paid + " de Fé da carta nova."));
   checkFilhosDeLeto(side, wasTogether);
   sfxCard(true);
   render();
   spawnFloat(inst.uid, "Entrou!", "info");
   return true;
 }
+/* Sacrificar sem substituir: a carta sai de campo direto para o
+   Submundo do dono, GRÁTIS (sem custo de Fé), sem disparar habilidade
+   de queda — igual à vítima da troca/Ressurreição — e o espaço fica
+   livre. Na campanha o herói do grupo não é resetado (bônus da
+   campanha persistem) e fica caído até ser revivido, igual a quem cai
+   em batalha. Quem chama confere o fim da partida (checkEnd). */
+function sacrificeToSubmundo(side, slot){
+  var p = G[side];
+  var victim = p.field[slot];
+  if(!victim) return false;
+  var name = esc(defOf(victim).name);
+  var point = boardPoint(cardEl(victim.uid));
+  var isParty = G.mode === "campaign" && side === "player" && campaign &&
+    campaign.party.indexOf(victim) >= 0;
+  p.field[slot] = null;
+  if(!isParty) resetCharState(victim);
+  victim.fallen = true;
+  if(!p.submundo) p.submundo = [];
+  p.submundo.push(victim);
+  logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" + name +
+    "</b> de graça: ela foi direto para o " + (side === "player" ? "seu " : "") +
+    "<b>Submundo</b> e o espaço ficou livre.",
+    side === "player" ? "" : "bad");
+  sfxCard(true);
+  render();
+  spawnActionFloat(point, "Ao Submundo", "info");
+  return true;
+}
 function resolveAttack(attacker, target, bonus){
   /* target: instância inimiga ou "gloria". Sem revide automático: o defensor
-     só revida se tiver Contra-ataque de guarda ativo. */
-  sfxAttack();
+     só revida se tiver Contra-ataque de guarda ativo. A animação é só
+     visual e não bloqueia: posições capturadas antes do dano, avanço do
+     atacante na direção do alvo, impacto com tremida e número subindo. */
   var atkSide = sideOf(attacker);
   var defSide = other(atkSide);
   var atkName = defOf(attacker).name;
+  var fromPoint = boardPoint(cardEl(attacker.uid));
   if(target === "gloria"){
     var dmgG = effAtk(attacker) + bonus;
+    var gloriaPoint = boardPoint(document.getElementById("gloria-" + defSide));
     logMsg("<b>" + esc(atkName) + "</b> atacou direto a Glória: <b>" + dmgG + " de dano</b>.");
     damageGloria(defSide, dmgG);
+    lungeCard(attacker.uid, fromPoint, gloriaPoint);
     return;
   }
+  var toPoint = boardPoint(cardEl(target.uid));
   var dmg = Math.max(1, effAtk(attacker) + bonus - effDef(target));
   logMsg("<b>" + esc(atkName) + "</b> atacou <b>" + esc(defOf(target).name) + "</b>: " + dmg + " de dano.");
   var dealt = dealDamage(target, dmg, {source: attacker, kind: "attack"});
@@ -1544,6 +1614,23 @@ function resolveAttack(attacker, target, bonus){
   }
   checkDeaths();
   render();
+  lungeCard(attacker.uid, fromPoint, toPoint);
+  if(dealt > 0){
+    hitCard(target.uid);
+    spawnActionFloat(toPoint, "-" + dealt);
+    setTimeout(function(){ if(SOUND.on) sfxAttack(); }, 170);
+  }
+}
+/* Dano de habilidade direto na Glória (sem defensor do outro lado, ou
+   voando por cima deles): quem golpeia avança na direção da Glória e o
+   damageGloria cuida da tremida do tabuleiro, do som crítico e do
+   número flutuando — igual a um ataque direto sem defensores. */
+function hitGloriaWithAbility(striker, amount){
+  var foe = other(sideOf(striker));
+  var fromPoint = boardPoint(cardEl(striker.uid));
+  var gloriaPoint = boardPoint(document.getElementById("gloria-" + foe));
+  damageGloria(foe, amount);
+  lungeCard(striker.uid, fromPoint, gloriaPoint);
 }
 /* Efeitos contínuos por rodada (Cronos, Apolo, Ártemis): no fim do turno
    de quem controla a carta, enquanto ela estiver em campo e ativada. */
@@ -1559,6 +1646,11 @@ function continuousTicks(side){
       fieldChars(foe).slice().forEach(function(t){
         dealDamage(t, ab.amount, {source: c, kind: "dot"});
       });
+    } else if(ab.kind === "tickDamageAll" && G.mode === "duel"){
+      /* sem defensor em campo, o Devorar o Tempo morde a Glória */
+      logMsg("<b>" + esc(defOf(c).name) + "</b> devora o tempo: sem defensor em campo, " +
+        "<b>" + ab.amount + " de dano direto na Glória</b>.");
+      hitGloriaWithAbility(c, ab.amount);
     } else if(ab.kind === "tickHeal"){
       var hurt = fieldChars(side).filter(function(t){ return t.hp > 0 && t.hp < effMaxHp(t); });
       if(hurt.length){
@@ -1573,5 +1665,5 @@ function continuousTicks(side){
 }
 var ABILITY_TARGET = {
   damageOne:"enemy", stunOne:"enemy", petrify:"enemy", stealChar:"enemy",
-  tripleAttack:"enemy", destroyOne:"any", buffOneAtk:"any", mountAlly:"ally"
+  tripleAttack:"enemy", flockAttack:"enemy", destroyOne:"any", buffOneAtk:"any", mountAlly:"ally"
 };

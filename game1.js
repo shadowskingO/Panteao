@@ -30,15 +30,18 @@ var AFF = {
 };
 /* habilidade: kind + amount. Toda habilidade só vale após usar uma carta de
    Comando Habilidade no personagem (inclusive contínuas e de prontidão).
-   Única exceção: a passiva Filhos de Leto (Apolo + Ártemis), automática —
-   ver checkFilhosDeLeto.
+   Exceções automáticas: as passivas Filhos de Leto (Apolo + Ártemis,
+   ver checkFilhosDeLeto) e Voo (Harpia e Pégaso atacam direto a Glória
+   no ataque normal, ver canAttackGloria).
    Dano de habilidade é reduzido pela DEF do alvo (mínimo 1), igual a um
    ataque — a única exceção é o Devorar o Tempo do Cronos, que ignora a DEF.
    kinds: damageOne, damageAll, stunOne, stunAll, stunGender, petrify,
    healAll, draw, reviveSubmundo, stealChar, buffOneAtk, mutualAttack,
    auraDef, auraSea, auraHalve, tickHeal, tickDamageAll, destroyOne, wipeAll, stealFe,
    dodgeArm, scalingArm, reflectArm, reviveArm, tripleAttack, sacrificeArm,
-   flyGloria, deathDefArm, deathDragArm, mountAlly (Pégaso leva um aliado
+   flockAttack (Revoada em Bando da Harpia: 3 ataques de 4 de dano,
+   alvo escolhido um a um — carta ou Glória), deathDefArm, deathDragArm,
+   mountAlly (Pégaso leva um aliado
    para atacar a Glória direto e é destruído depois) */
 var CHARACTERS = [
   {id:"cronos", name:"Cronos", tier:"Titã", aff:"submundo", role:"tanque", gender:"m", cost:10, atk:11, def:10, hp:26, glyph:"Κ", icon:"hourglass",
@@ -127,8 +130,9 @@ var CHARACTERS = [
   {id:"ciclope", name:"Ciclope", tier:"Monstro", aff:"fogo", role:"atacante", gender:"m", cost:5, atk:9, def:3, hp:13, glyph:"Κ", icon:"flame",
    ability:{name:"Pedrada", kind:"damageOne", amount:6, desc:"Causa 6 de dano a um inimigo."},
    flavor:"Um olho só, mas a mira com pedra é ótima."},
-  {id:"pegaso", name:"Pégaso", tier:"Monstro", aff:"ceu", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:9, glyph:"Π", icon:"bolt",
-   ability:{name:"Montaria Alada", kind:"mountAlly", amount:0, desc:"Escolha um aliado seu em campo: ele ataca a Glória do oponente direto, com o ATQ dele, mesmo com defensores. Depois, o Pégaso é destruído e vai para o Submundo."},
+  {id:"pegaso", name:"Pégaso", tier:"Monstro", aff:"ceu", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:9, glyph:"Π", icon:"bolt", fly:true,
+   ability:{name:"Montaria Alada", kind:"mountAlly", amount:0, desc:"Aliado bate na Glória pelo ATQ dele; Pégaso destruído."},
+   passive:{name:"Voo", desc:"Pode atacar direto a Glória."},
    flavor:"O cavalo alado nascido do sangue da Medusa."},
   {id:"quiron", name:"Quíron", tier:"Monstro", aff:"natureza", role:"tanque", gender:"m", cost:4, atk:5, def:4, hp:12, glyph:"Χ", icon:"leaf",
    ability:{name:"Sacrifício Sábio", kind:"sacrificeArm", amount:0, desc:"Após ativada, Quíron se sacrifica para salvar qualquer carta sua que seria destruída: ele cai no lugar dela, e ela sobrevive."},
@@ -140,13 +144,14 @@ var CHARACTERS = [
    ability:{name:"Canto Fatal", kind:"stunGender", amount:0, gender:"m", desc:"Atordoa todos os inimigos machos por uma rodada."},
    flavor:"O canto é lindo. As rochas, nem tanto."},
 /* Monstros que também aparecem como inimigos na campanha — todos
-   entram no sorteio do duelo como qualquer outro personagem. */
+   entram em toda partida de duelo como qualquer outro personagem. */
   {id:"leao", name:"Leão de Nemeia", tier:"Monstro", aff:"natureza", role:"tanque", gender:"m", cost:5, atk:7, def:6, hp:16, glyph:"Λ", icon:"leaf",
    ability:{name:"Pele de Nemeia", kind:"deathDefArm", amount:5, desc:"Após ativada, ao ser derrotado o Leão aumenta em +5 a DEF de um personagem aliado em campo."}, flavor:"A pele dele não é furada por arma nenhuma."},
   {id:"satiro", name:"Sátiro Selvagem", tier:"Monstro", aff:"natureza", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:10, glyph:"Σ", icon:"leaf",
    ability:{name:"Dança Louca", kind:"stunGender", amount:0, gender:"f", desc:"Atordoa todas as inimigas fêmeas por uma rodada."}, flavor:"Meio homem, meio bode, todo bagunça."},
   {id:"harpia", name:"Harpia", tier:"Monstro", aff:"ceu", role:"atacante", gender:"f", cost:4, atk:7, def:2, hp:11, glyph:"Α", icon:"bolt", fly:true,
-   ability:{name:"Mergulho", kind:"flyGloria", amount:4, desc:"Voando, a Harpia ataca a Glória direto: 4 de dano, mesmo com defensores em campo."}, flavor:"Garras, asas e um apetite terrível."},
+   ability:{name:"Revoada em Bando", kind:"flockAttack", amount:4, desc:"3 ataques de 4 de dano, alvo a alvo."},
+   passive:{name:"Voo", desc:"Pode atacar direto a Glória."}, flavor:"Garras, asas e um apetite terrível."},
   {id:"cila", name:"Cila", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:6, atk:9, def:4, hp:15, glyph:"Σ", icon:"wave",
    ability:{name:"Entre Cila e Caríbdis", kind:"deathDragArm", amount:0, desc:"Após ativada, ao ser derrotada, a carta que a derrotou é engolida junto por Caríbdis e também é destruída."}, flavor:"Seis cabeças, doze patas, nenhum barco seguro."}
 ];
@@ -336,6 +341,73 @@ function spawnFloat(uid, text, cls){
   el.classList.add("shake");
   setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); el.classList.remove("shake"); }, 1200);
 }
+/* Posição de um elemento em relação ao tabuleiro (para animar mesmo
+   depois do render que reconstrói as cartas, e mesmo se o alvo cair) */
+function boardPoint(el){
+  var wrap = document.getElementById("board-wrap");
+  if(!el || !wrap) return null;
+  var r = el.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+  return {x: r.left - w.left + r.width / 2, y: r.top - w.top + r.height / 2};
+}
+function cardEl(uid){ return document.querySelector('#board [data-uid="' + uid + '"]'); }
+/* Número de dano flutuando na camada da frente: sobrevive ao render e
+   aparece no impacto (delay), subindo e sumindo */
+function spawnActionFloat(point, text, cls){
+  var layer = document.getElementById("fx-action");
+  if(!layer || !point) return;
+  var f = document.createElement("span");
+  f.className = "float-dmg big delayed " + (cls || "");
+  f.textContent = text;
+  f.style.left = point.x + "px";
+  f.style.top = (point.y - 30) + "px";
+  layer.appendChild(f);
+  setTimeout(function(){ if(f.parentNode) f.parentNode.removeChild(f); }, 1600);
+}
+/* Avanço do atacante na direção do alvo (dx/dy capturados antes do dano) */
+function lungeCard(uid, from, to){
+  var el = cardEl(uid);
+  if(!el || !from || !to) return;
+  var dx = Math.max(-95, Math.min(95, (to.x - from.x) * 0.42));
+  var dy = Math.max(-150, Math.min(150, (to.y - from.y) * 0.42));
+  el.style.setProperty("--dx", dx + "px");
+  el.style.setProperty("--dy", dy + "px");
+  el.classList.remove("attack-lunge");
+  void el.offsetWidth;
+  el.classList.add("attack-lunge");
+  setTimeout(function(){ el.classList.remove("attack-lunge"); }, 650);
+}
+function hitCard(uid){
+  var el = cardEl(uid);
+  if(!el) return;
+  el.classList.remove("hit-shake");
+  void el.offsetWidth;
+  el.classList.add("hit-shake");
+  setTimeout(function(){ el.classList.remove("hit-shake"); }, 800);
+}
+/* Brilho dourado da habilidade: clarão na tela + brilhos mágicos
+   espalhados, mais concentrados ao redor de quem usou */
+function abilityGlow(uid){
+  var layer = document.getElementById("fx-ability");
+  var wrap = document.getElementById("board-wrap");
+  if(!layer || !wrap) return;
+  var center = boardPoint(cardEl(uid));
+  var w = wrap.clientWidth, h = wrap.clientHeight;
+  var html = "";
+  for(var i = 0; i < 22; i++){
+    var near = center && i < 13;
+    var x = near ? center.x + (Math.random() - 0.5) * 260 : Math.random() * w;
+    var y = near ? center.y + (Math.random() - 0.5) * 300 : Math.random() * h * 0.85;
+    var size = 5 + Math.random() * 8;
+    html += '<span class="fx-spark" style="left:' + Math.max(0, Math.min(w - 10, x)) +
+      'px;top:' + Math.max(0, Math.min(h - 10, y)) + 'px;width:' + size + 'px;height:' + size +
+      'px;animation-delay:' + (Math.random() * 0.35).toFixed(2) + 's"></span>';
+  }
+  layer.innerHTML = html;
+  layer.classList.remove("go");
+  void layer.offsetWidth;
+  layer.classList.add("go");
+  setTimeout(function(){ layer.classList.remove("go"); layer.innerHTML = ""; }, 1100);
+}
 function spawnGloriaFloat(side, text, cls){
   var el = document.getElementById("gloria-" + side);
   if(!el) return;
@@ -377,7 +449,8 @@ function activeCommands(inst, side){
     list.push({id:"inspirar", cls:"", count:marks.inspirar, status:"+" + marks.inspirar + " ATQ",
       detail:"+" + marks.inspirar + " de ATQ permanente"});
   }
-  if(inst.abilityUsed && !(G && G.mode === "campaign" && side === "enemy")){
+  if(inst.abilityUsed && !(G && G.mode === "campaign" && side === "enemy") &&
+     !(G && G.pending && G.pending.caster === inst && G.pending.cmdId === "habilidade")){
     list.push({id:"habilidade", cls:"used", status:"já usada",
       detail:"habilidade já usada neste turno"});
   }
@@ -432,9 +505,9 @@ function cardHTML(inst, opts){
     var roleLabel = d.role === "tanque" ? "Tanque" : d.role === "atacante" ? "Atacante" : "Equilibrado";
     badgeItems += '<span class="badge role-' + d.role + '">' + roleLabel + '</span>';
   }
+  if(d.type === "personagem" && d.fly) badgeItems += '<span class="badge">Voa</span>';
   if(live && inst.type === "personagem"){
     if(isBuffed(inst)) badgeItems += '<span class="badge buff">Cenário +3/+3</span>';
-    if(d.fly) badgeItems += '<span class="badge">Voa</span>';
     if(auraCount(inst, "auraDef") > 0) badgeItems += '<span class="badge buff">Estratégia +' + (3 * auraCount(inst, "auraDef")) + ' DEF</span>';
     if(d.aff === "mar" && auraCount(inst, "auraSea") > 0) badgeItems += '<span class="badge buff">Maré +' + (3 * auraCount(inst, "auraSea")) + '/+' + (3 * auraCount(inst, "auraSea")) + '</span>';
     if(auraCount(inst, "auraHalve") > 0) badgeItems += '<span class="badge buff">Mãe Terra: dano ÷2</span>';
@@ -531,10 +604,33 @@ function feOrbsHTML(p){
     s += '<span class="fe-orb' + (i < p.fe ? (i >= p.maxFe ? " on over" : " on") : "") + '"></span>';
   return s + "</span>";
 }
+/* Revoada em Bando em escolha de alvo: pendente de habilidade da Harpia
+   com os ataques que ainda faltam. Começada (carta de Habilidade já
+   gasta), ela não cancela nem deixa encerrar o turno no meio. */
+function flockPending(pend){
+  return !!(pend && pend.type === "ability-target" && pend.caster &&
+    defOf(pend.caster).ability.kind === "flockAttack");
+}
+function flockInProgress(){
+  return !!(G && flockPending(G.pending) &&
+    (G.pending.handIdx === null || G.pending.handIdx === undefined));
+}
+function flockHint(pend){
+  var hitNo = 4 - (pend.flockHitsLeft || 3);
+  return "<b>Revoada em Bando:</b> ataque <b>" + hitNo + " de 3</b> (4 de dano) — " +
+    "toque num inimigo" +
+    (G.mode === "duel" ? " ou direto na barra de <b>Glória</b> do oponente" : "") +
+    ". Pode repetir o mesmo alvo ou trocar." +
+    (pend.handIdx === null || pend.handIdx === undefined
+      ? " Termine os ataques para continuar."
+      : " Cancelar não gasta nada.");
+}
 function playerBarHTML(side){
   var p = G[side];
   var isEnemy = side === "enemy";
-  var directTarget = isEnemy && G.pending && G.pending.type === "attack" && canAttackGloria(G.pending.attacker);
+  var flockTarget = isEnemy && G.mode === "duel" && flockPending(G.pending);
+  var directTarget = isEnemy && G.pending &&
+    ((G.pending.type === "attack" && canAttackGloria(G.pending.attacker)) || flockTarget);
   var name = isEnemy ? G.enemyName : (G.mode === "campaign" ? "Seu grupo" : "Você");
   var sub = isEnemy ? G.enemySub : (G.mode === "campaign" ? "3 heróis, um destino" : "Seu panteão");
   var gloriaHTML = "";
@@ -551,7 +647,10 @@ function playerBarHTML(side){
     '<span>Submundo: ' + (p.submundo ? p.submundo.length : 0) + '</span>' +
     '</span>';
   return '<div class="player-bar' + (directTarget ? " enemy-targetable" : "") + '"' +
-    (directTarget ? ' data-action="attack-gloria" role="button" tabindex="0" aria-label="Atacar a Glória do oponente"' : "") + '>' +
+    (directTarget ? ' data-action="attack-gloria" role="button" tabindex="0" aria-label="' +
+      (flockTarget ? "Atacar a Glória do oponente com a Revoada em Bando, ataque " +
+        (4 - (G.pending.flockHitsLeft || 3)) + " de 3"
+        : "Atacar a Glória do oponente") + '"' : "") + '>' +
     '<span><span class="who">' + esc(name) + '</span> <span class="sub">' + esc(sub) + '</span></span>' +
     gloriaHTML + resources + '</div>';
 }
@@ -588,17 +687,27 @@ function fieldHTML(side){
       var allyTarget = abilityAlly || sacrificeTarget || ressTarget || (side === "player" && G.selectedHand !== null &&
         defOf(G.player.hand[G.selectedHand]).type === "comando" &&
         defOf(G.player.hand[G.selectedHand]).kind !== "inspire" && !G.pending);
+      /* Sacrifício grátis sem substituir: com nada escolhido, tocar na
+         carta sua abre ela inteira com o botão de sacrificar */
+      var canFreeSac = side === "player" && !G.pending && G.selectedHand === null &&
+        G.turn === "player" && !G.busy && !G.over;
+      var freeSacArmed = side === "player" && pend && pend.type === "sacrifice-free" &&
+        pend.slot === i && pend.uid === inst.uid;
       html += '<div>' + cardHTML(inst, {
         inField: true, button: true, action: "field-card", side: side, slot: i,
         targetable: !!targetable, allyTarget: !!allyTarget,
-        ariaSuffix: mountPick && abilityAlly ? "Toque para o Pégaso levar este aliado para atacar a Glória direto" :
+        ariaSuffix: flockPending(pend) && targetable ? "Toque para este ser o alvo do ataque " +
+            (4 - (pend.flockHitsLeft || 3)) + " de 3 da Revoada em Bando" :
+          mountPick && abilityAlly ? "Toque para o Pégaso levar este aliado para atacar a Glória direto" :
           targetable || abilityAlly ? "Alvo escolhido ao tocar" :
           ressTarget ? "Toque para trocar esta carta pela que volta do Submundo: ela vai para o seu Submundo no lugar" :
           sacrificeTarget ? "Toque para sacrificar esta carta e colocar a escolhida no lugar dela" :
           allyTarget ? "Recebe o comando escolhido ao tocar" :
+          canFreeSac ? "Toque para ver a carta completa ou sacrificar ela para o Submundo de graça" :
           "Toque para ver a carta completa, com a habilidade",
         selected: G.pending && (G.pending.attacker === inst || G.pending.caster === inst ||
-          (G.pending.type === "ressurreicao-confirm" && side === "player" && G.pending.slot === i))
+          (G.pending.type === "ressurreicao-confirm" && side === "player" && G.pending.slot === i) ||
+          freeSacArmed)
       });
       if(G.mode === "campaign" && side === "enemy"){
         html += '<div class="intent">' + esc(monsterIntent(inst)) + '</div>';
@@ -664,7 +773,7 @@ function submundoHTML(){
   }
   var rivalPile = pile("enemy", "Submundo rival", "Cartas do oponente derrotadas em batalha.");
   var ownPile = pile("player", "Seu Submundo", G.mode === "campaign"
-    ? "Monstros derrotados vão para o Submundo rival; heróis caídos do grupo ficam caídos até serem revividos."
+    ? "Monstros derrotados vão para o Submundo rival; herói do grupo sacrificado vem para cá e fica caído até ser revivido, igual a quem cai em batalha."
     : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz qualquer carta sua daqui por 5 de Fé, mesmo com o campo cheio, trocando com uma carta sua em campo.");
   /* Escolhendo monstro da Ressurreição, o seu Submundo vem primeiro —
      no celular as pilhas empilham e o alvo não pode ficar abaixo da dobra */
@@ -679,7 +788,10 @@ function handHTML(){
     return cardHTML(entry.inst, {
       button: true, action: "hand-card", handIdx: entry.idx,
       selected: G.selectedHand === entry.idx,
-      unaffordable: defOf(entry.inst).cost > p.fe
+      /* personagem caro não apaga se dá pra trocar por uma carta em campo:
+         a troca é livre e não bloqueia por Fé */
+      unaffordable: defOf(entry.inst).cost > p.fe &&
+        !(defOf(entry.inst).type === "personagem" && fieldChars("player").length > 0)
     });
   }
   /* Campanha: a mão só tem comandos e cenários, continua numa grade só. */
@@ -762,14 +874,33 @@ function ressurreicaoBarHTML(){
   }
   return '<div class="action-bar has-primary ress-bar"><div class="hint">' + text + '</div>' + btns + '</div>';
 }
+/* Confirmação do sacrifício grátis: barra logo abaixo do seu campo,
+   igual à da Ressurreição, para não sacrificar sem querer no celular.
+   Cancelar não gasta nada; tocar em outra carta sua troca quem sai. */
+function sacrificeFreeBarHTML(){
+  var pend = G.pending;
+  if(!pend || pend.type !== "sacrifice-free" ||
+     G.turn !== "player" || G.busy || G.over) return "";
+  var victim = G.player.field[pend.slot];
+  if(!victim || victim.uid !== pend.uid) return "";
+  var name = esc(defOf(victim).name);
+  var text = "Sacrificar <b>" + name + "</b>? Ela sai de campo direto para o <b>seu Submundo</b>, " +
+    "<b>grátis</b> (sem custo de Fé), sem disparar habilidade de queda, liberando o espaço." +
+    (G.mode === "campaign" ? " Na campanha, ela fica <b>caída</b> até ser revivida." : "");
+  var btns = '<button class="btn danger" data-action="sacrifice-free-confirm">Sacrificar ' + name + ' (grátis)</button>' +
+    '<button class="btn secondary" data-action="cancel">Cancelar</button>';
+  return '<div class="action-bar has-primary ress-bar sac-bar"><div class="hint">' + text + '</div>' + btns + '</div>';
+}
 function actionBarHTML(){
   var btns = "", hasPrimary = false;
   var sel = G.selectedHand !== null ? G.player.hand[G.selectedHand] : null;
   if(G.pending && G.pending.type === "sacrifice" && G.turn === "player" && !G.busy && !G.over){
     var sacD = defOf(G.player.hand[G.pending.handIdx]);
     var victimD = defOf(G.player.field[G.pending.slot]);
+    var sacPaid = Math.min(sacD.cost, G.player.fe);
     hasPrimary = true; btns += '<button class="btn" data-action="sacrifice-confirm">Sacrificar ' + esc(victimD.name) +
-      ' e invocar ' + esc(sacD.name) + ' (' + sacD.cost + ' Fé)</button>';
+      ' e invocar ' + esc(sacD.name) + ' (' + sacPaid + ' Fé' +
+      (sacPaid < sacD.cost ? ', troca livre' : '') + ')</button>';
   }
   if(sel && !G.pending && G.turn === "player" && !G.busy && !G.over){
     var d = defOf(sel);
@@ -781,8 +912,10 @@ function actionBarHTML(){
     if(!G.swapped) btns += '<button class="btn secondary" data-action="swap-card">Trocar esta carta</button>';
     btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   }
-  /* Na escolha da Ressurreição o Cancelar fica na barra dela, sob o campo */
-  if(G.pending && G.pending.type !== "ressurreicao-place" && G.pending.type !== "ressurreicao-confirm")
+  /* Na escolha da Ressurreição e no sacrifício grátis o Cancelar fica
+     na barra deles, sob o campo */
+  if(G.pending && G.pending.type !== "ressurreicao-place" && G.pending.type !== "ressurreicao-confirm" &&
+     G.pending.type !== "sacrifice-free" && !flockInProgress())
     btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   var endDisabled = G.turn !== "player" || G.busy || G.over;
   btns += '<button class="btn danger" data-action="end-turn"' + (endDisabled ? " disabled" : "") + '>Encerrar turno</button>';
@@ -817,8 +950,63 @@ var SOUND = {
   on: true, ctx: null, master: null, music: null, amb: null, sfx: null, echo: null, lament: null,
   noise: null, rainNoise: null, brownNoise: null,
   playing: false, scenario: null, timer: null, themeEls: null, themeIdx: 0, themeTimer: null, themeFade: null,
-  step: 0, bar: 0, nextTime: 0, ambNodes: null, ambScenario: undefined
+  step: 0, bar: 0, nextTime: 0, ambNodes: null, ambScenario: undefined,
+  fileBuffers: {}, fileLoading: {}
 };
+/* Efeitos curtos em arquivo (sons aprovados pelo Mateus), tocados pelo
+   mesmo barramento/master do resto: botão desligado silencia tudo. */
+var SFX_FILES = {
+  gloria:    {src: "assets/dano-gloria.mp3", vol: 0.8},     /* crítico RPG: dano direto na Glória */
+  carta:     {src: "assets/dano-carta.mp3", vol: 0.85},     /* "aute" grave: dano em carta */
+  habilidade:{src: "assets/habilidade-coro.mp3", vol: 0.65} /* coro "ooooh" grave curto */
+};
+/* Camadas naturais por cenário (arquivos leves em loop com crossfade
+   embutido), por cima da marcha sintetizada e em fundo baixo:
+   floresta/oceano/etna ~4 dB abaixo da trilha; na Tempestade os
+   trovões naturais marcados (estalo domado) com a chuva sintetizada;
+   no Campo de Batalha os tambores naturais na frente (~5 dB acima)
+   e a marcha sintetizada baixa atrás. Submundo e tema sem cenário
+   não têm camada: continuam como estavam. */
+var NATURAL_LAYERS = {
+  floresta: {src: "assets/camada-floresta.mp3", vol: 0.13},
+  oceano:   {src: "assets/camada-oceano.mp3", vol: 0.12},
+  etna:     {src: "assets/camada-etna.mp3", vol: 0.16},
+  olimpo:   {src: "assets/camada-tempestade.mp3", vol: 0.24},
+  batalha:  {src: "assets/camada-batalha.mp3", vol: 0.32}
+};
+function loadAudioFile(src){
+  if(SOUND.fileBuffers[src]) return Promise.resolve(SOUND.fileBuffers[src]);
+  if(SOUND.fileLoading[src]) return SOUND.fileLoading[src];
+  if(!SOUND.ctx || typeof fetch === "undefined") return Promise.resolve(null);
+  SOUND.fileLoading[src] = fetch(src).then(function(r){
+    if(!r.ok) throw new Error("audio " + r.status);
+    return r.arrayBuffer();
+  }).then(function(buf){
+    return SOUND.ctx.decodeAudioData(buf);
+  }).then(function(decoded){
+    SOUND.fileBuffers[src] = decoded;
+    return decoded;
+  }).catch(function(){ return null; });
+  return SOUND.fileLoading[src];
+}
+function playSfxFile(key){
+  var cfg = SFX_FILES[key];
+  if(!cfg || !SOUND.on) return;
+  if(!SOUND.ctx) ensureAudio();
+  if(!SOUND.ctx) return;
+  if(SOUND.ctx.state === "suspended") SOUND.ctx.resume().catch(function(){});
+  loadAudioFile(cfg.src).then(function(buffer){
+    if(!buffer || !SOUND.on || !SOUND.ctx) return;
+    var src = SOUND.ctx.createBufferSource();
+    src.buffer = buffer;
+    var g = SOUND.ctx.createGain(); g.gain.value = cfg.vol;
+    src.connect(g); g.connect(SOUND.sfx);
+    src.start();
+  });
+}
+function preloadSfxFiles(){
+  Object.keys(SFX_FILES).forEach(function(k){ loadAudioFile(SFX_FILES[k].src); });
+}
 var ICON_SOUND_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15 9.2a4.2 4.2 0 0 1 0 5.6M17.6 6.6a8 8 0 0 1 0 10.8"/></svg>';
 var ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" stroke="none"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg>';
 function currentScenarioId(){ return G && G.scenario ? G.scenario.defId : null; }
@@ -904,6 +1092,7 @@ function ensureAudio(){
     SOUND.brownNoise = makeColoredNoise(ctx, 4, 0.035, 2);
     SOUND.ctx = ctx;
     if(ctx.state === "suspended") ctx.resume();
+    preloadSfxFiles();
     return true;
   }catch(e){ return false; }
 }

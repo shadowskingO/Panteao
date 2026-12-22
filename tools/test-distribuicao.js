@@ -1,5 +1,5 @@
-/* Distribuição do duelo: todos os 36 personagens no sorteio, quem fica
-   de fora de cada faixa é sorteado, pares equilibrados entre os lados,
+/* Distribuição do duelo: todos os 36 personagens em TODA partida,
+   divididos 18/18 em pares de força parecida (2 titãs por lado),
    comandos espelhados e mesmo conjunto de cenários. */
 const fs = require("fs");
 const path = require("path");
@@ -9,7 +9,8 @@ const stubs = `
 function __dummyEl(){
   var base = {
     classList: { add: function(){}, remove: function(){}, contains: function(){ return false; }, toggle: function(){} },
-    style: {}, dataset: {}, parentNode: null, textContent: "", innerHTML: "", hidden: false, value: "",
+    style: new Proxy({}, { get: function(){ return function(){}; },
+      set: function(){ return true; } }), dataset: {}, parentNode: null, textContent: "", innerHTML: "", hidden: false, value: "",
     addEventListener: function(){}, setAttribute: function(){}, removeAttribute: function(){},
     getAttribute: function(){ return null; }, appendChild: function(){}, removeChild: function(){},
     querySelector: function(){ return __dummyEl(); },
@@ -67,17 +68,19 @@ for(let i = 0; i < N; i++){
   const seen = new Set();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 46, "baralho com 46 cartas");
+    ok(deck.length === 50, "baralho com 50 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
-    ok(chars.length === 14, "14 personagens por baralho");
-    ok(new Set(chars.map(c => c.defId)).size === 14, "personagens sem repetição no baralho");
+    ok(chars.length === 18, "18 personagens por baralho");
+    ok(new Set(chars.map(c => c.defId)).size === 18, "personagens sem repetição no baralho");
     const buckets = [
       chars.filter(c => T.defOf(c).tier === "Titã").length,
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost <= 4).length,
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost >= 5 && T.defOf(c).cost <= 6).length,
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost >= 7).length
     ];
-    ok(JSON.stringify(buckets) === "[1,3,8,2]", "curva 1/3/8/2: " + buckets);
+    ok(buckets[0] === 2 && (buckets[1] === 4 || buckets[1] === 5) &&
+       buckets[3] >= 1 && buckets[3] <= 3,
+      "curva 2 titãs/4-5 baratos/médios/1-3 caros: " + buckets);
     chars.forEach(c => {
       seen.add(c.defId);
       if(side === "player") inPlayer[c.defId] = (inPlayer[c.defId] || 0) + 1;
@@ -85,7 +88,7 @@ for(let i = 0; i < N; i++){
     });
   }
   seen.forEach(id => { inMatch[id] = (inMatch[id] || 0) + 1; });
-  ok(seen.size === 28, "28 personagens distintos na partida");
+  ok(seen.size === 36, "os 36 personagens distintos na partida, ninguém descansa");
   ok(sameCounts(counts(decks.player.filter(c => T.defOf(c).type === "comando")),
                 counts(decks.enemy.filter(c => T.defOf(c).type === "comando"))),
      "comandos espelhados");
@@ -106,7 +109,7 @@ console.log("Frequências em " + N + " partidas (na partida / no seu baralho / n
     (100 * (inMatch[id] || 0) / N).toFixed(1) + "% / " +
     (100 * (inPlayer[id] || 0) / N).toFixed(1) + "% / " +
     (100 * (inEnemy[id] || 0) / N).toFixed(1) + "%");
-  ok((inMatch[id] || 0) / N > (id === "gaia" ? 0.45 : 0.55), id + " aparece na partida com frequência razoável");
+  ok((inMatch[id] || 0) === N, id + " entra em toda partida");
   ok(Math.abs((inPlayer[id] || 0) - (inEnemy[id] || 0)) / N < 0.03,
      id + " equilibrado entre os lados");
 });
@@ -146,8 +149,11 @@ function freshGame(){
   const ares = T.makeCard("ares");
   g.player.field[0] = harpia; g.player.field[1] = satiro;
   g.enemy.field[0] = atena; g.enemy.field[1] = ares;
-  T.resolveAbility(harpia, null);
-  ok(g.enemy.gloria === 26, "Harpia voa e tira 4 da Glória: " + g.enemy.gloria);
+  /* Revoada em Bando: 3 ataques de 4, alvo um a um (Glória, carta, Glória).
+     Atena DEF 7: 4-7 vira o mínimo 1. */
+  T.resolveAbility(harpia, ["gloria", atena, "gloria"]);
+  ok(g.enemy.gloria === 22, "Revoada: 2 ataques na Glória tiram 8: " + g.enemy.gloria);
+  ok(atena.hp === 17, "Revoada na Atena: mínimo 1 depois da DEF: " + atena.hp);
   T.resolveAbility(satiro, null);
   ok(atena.stunned > 0 && ares.stunned === 0, "Sátiro atordoa só as fêmeas");
 }

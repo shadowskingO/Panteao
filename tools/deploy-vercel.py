@@ -5,7 +5,13 @@ import os, base64, json, subprocess, hashlib, sys, time
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 TEAM = "team_61rc1G0IlVNs0JVmPlNdEXZ6"
 PROJECT = "prj_2lX0BEApSN8Fn4s3b9FmHQDl5qlB"
-SKIP = {"lib/engine.js", "assets/tema-sem-cenario.mp3"}  # gerados no build (engine e tema remontado dos pedaços)
+SKIP = {"lib/engine.js", "assets/tema-sem-cenario.mp3",
+        "assets/camada-floresta.mp3", "assets/camada-oceano.mp3",
+        "assets/camada-etna.mp3", "assets/camada-tempestade.mp3",
+        "assets/camada-batalha.mp3", "assets/dano-carta.mp3",
+        "assets/dano-gloria.mp3", "assets/habilidade-coro.mp3"}
+# gerados no build: engine, tema e áudios remontados dos pedaços .b64
+# (arquivo inteiro não cabe no upload por argumento das ferramentas)
 
 def call(tool, args):
     r = subprocess.run(["/opt/hatch/bin/vercel", "call-tool", "--name", tool,

@@ -177,6 +177,78 @@ async function onlinePoll(){
        memória: ignora e o próximo poll tenta de novo. */
   } catch(e){ /* sem internet por um instante: o próximo poll tenta de novo */ }
 }
+/* Sons/animações das jogadas online: o servidor resolve a regra e
+   devolve o estado pronto, então o cliente reproduz o impacto aqui —
+   avanço da carta, tremida + número flutuando + "aute" grave no dano
+   em carta, tremida do tabuleiro + crítico no dano direto na Glória,
+   coro "ooooh" + brilho dourado ao usar habilidade — igual ao duelo
+   local. Pontos e vidas são capturados ANTES de mandar a jogada,
+   porque depois do render o alvo pode já ter caído. */
+function onlineGloriaFx(amount){
+  if(amount > 0) sfxGloria();
+  var wrap = document.getElementById("board-wrap");
+  if(wrap){
+    wrap.classList.remove("board-shake");
+    void wrap.offsetWidth;
+    wrap.classList.add("board-shake");
+    setTimeout(function(){ wrap.classList.remove("board-shake"); }, 550);
+  }
+  var point = boardPoint(document.getElementById("gloria-enemy"));
+  if(point && amount > 0) spawnActionFloat(point, "-" + amount);
+}
+function onlineFxSnapshot(action){
+  if(!G) return null;
+  var handInst = action.handUid !== undefined
+    ? G.player.hand.filter(function(c){ return c.uid === action.handUid; })[0] : null;
+  var caster = action.casterUid !== undefined
+    ? G.player.field.filter(function(c){ return c && c.uid === action.casterUid; })[0]
+    : (action.type === "flockHit" && flockPending(G.pending) ? G.pending.caster : null);
+  var target = (action.targetUid !== undefined && action.targetUid !== "gloria")
+    ? G.enemy.field.filter(function(c){ return c && c.uid === action.targetUid; })[0] : null;
+  return {
+    cmdKind: handInst ? defOf(handInst).kind : null,
+    abilityKind: caster && defOf(caster).ability ? defOf(caster).ability.kind : null,
+    casterUid: caster ? caster.uid : action.casterUid,
+    targetUid: action.targetUid,
+    fromPoint: caster ? boardPoint(cardEl(caster.uid)) : null,
+    toPoint: action.targetUid === "gloria"
+      ? boardPoint(document.getElementById("gloria-enemy"))
+      : target ? boardPoint(cardEl(target.uid)) : null,
+    targetHp: target ? target.hp : null,
+    enemyGloria: G.enemy.gloria,
+    playerGloria: G.player.gloria
+  };
+}
+function onlineFxPlay(fx, action){
+  if(!fx || !G) return;
+  var gloriaDmg = fx.enemyGloria - G.enemy.gloria;
+  var isAbility = fx.cmdKind === "ability";
+  var isHit = action.type === "flockHit" ||
+    (action.type === "command" && (fx.cmdKind === "attack" ||
+      fx.abilityKind === "flockAttack" || fx.abilityKind === "tripleAttack")) ||
+    action.type === "freeAttack";
+  if(isAbility){ sfxAbility(); abilityGlow(fx.casterUid); }
+  if(isHit && fx.casterUid !== undefined)
+    lungeCard(fx.casterUid, fx.fromPoint, fx.toPoint);
+  if(gloriaDmg > 0){
+    onlineGloriaFx(gloriaDmg);
+  } else if(isHit && fx.targetUid !== undefined && fx.targetUid !== "gloria"){
+    var targetNow = G.enemy.field.filter(function(c){ return c && c.uid === fx.targetUid; })[0];
+    var dealt = fx.targetHp !== null
+      ? fx.targetHp - (targetNow ? targetNow.hp : 0) : 0;
+    if(targetNow) hitCard(fx.targetUid);
+    if(dealt > 0 && fx.toPoint) spawnActionFloat(fx.toPoint, "-" + dealt);
+    if(dealt > 0) setTimeout(function(){ if(SOUND.on) sfxAttack(); }, 170);
+    else if(!isAbility) sfxAttack();
+  } else if(action.type === "scenario"){
+    sfxScenario(G.scenario ? G.scenario.defId : null);
+  } else if(action.type === "clearScenario"){
+    sfxScenario(null);
+  } else if(!isAbility){
+    sfxCard(action.type === "summon" || action.type === "sacrificeSummon" ||
+            action.type === "sacrificeFree" || action.type === "revive");
+  }
+}
 function onlineApply(data){
   ONLINE.lastData = data;
   var changed = data.version !== ONLINE.version || data.status !== ONLINE.status;
@@ -196,6 +268,8 @@ function onlineApply(data){
   }
   if(!data.game) return;
   var wasOver = G && G.over;
+  var prevGloria = G ? G.player.gloria : null;
+  var prevLogSeq = G ? (G.logSeq || 0) : 0;
   G = data.game;
   G.selectedHand = null;
   G.pending = null;
@@ -203,10 +277,20 @@ function onlineApply(data){
     var attacker = G.player.field.filter(function(c){ return c && c.uid === data.freeAttack.attackerUid; })[0];
     if(attacker) G.pending = {type: "attack", attacker: attacker, bonus: data.freeAttack.bonus || 0, hitsLeft: 1, free: true};
   }
+  /* Revoada em Bando esperando o próximo alvo: reconstrói o pendente
+     igual ao duelo local (handIdx null = já começou, não cancela) */
+  if(data.flock){
+    var harpia = G.player.field.filter(function(c){ return c && c.uid === data.flock.casterUid; })[0];
+    if(harpia) G.pending = {type: "ability-target", caster: harpia, handIdx: null,
+      handUid: null, cmdId: "habilidade", targetSide: "enemy",
+      flockHitsLeft: data.flock.hitsLeft};
+  }
   if(G.over){
     G.hint = data.winner === "you" ? "Você venceu o duelo online!" : "Seu amigo venceu desta vez.";
   } else if(G.turn !== "player"){
     G.hint = "Turno do seu amigo… a tela atualiza sozinha quando ele jogar.";
+  } else if(G.pending && flockPending(G.pending)){
+    G.hint = flockHint(G.pending);
   } else if(G.pending){
     G.hint = "<b>Fúria:</b> ataque de novo! Clique num inimigo ou na Glória.";
   } else {
@@ -228,7 +312,32 @@ function onlineApply(data){
   if(!inGallery) showScreen("screen-board");
   render();
   if(changed && G.logSeq !== ONLINE.lastLogSeq){
-    if(ONLINE.lastLogSeq && !G.over) sfxCard(false);
+    /* jogada do amigo (poll, não a minha confirmação): reproduz o
+       impacto — crítico + tremida se a minha Glória caiu, coro +
+       brilho se ele usou habilidade/Revoada, "aute" se atacou carta */
+    if(!ONLINE.sending && prevGloria !== null && prevLogSeq &&
+       G.logSeq > prevLogSeq && !wasOver){
+      var newLogs = (G.log || []).slice(0, G.logSeq - prevLogSeq)
+        .map(function(l){ return l.html; }).join(" ");
+      if(G.player.gloria < prevGloria){
+        var wrap2 = document.getElementById("board-wrap");
+        if(wrap2){
+          wrap2.classList.remove("board-shake");
+          void wrap2.offsetWidth;
+          wrap2.classList.add("board-shake");
+          setTimeout(function(){ wrap2.classList.remove("board-shake"); }, 550);
+        }
+        sfxGloria();
+        var myPoint = boardPoint(document.getElementById("gloria-player"));
+        if(myPoint) spawnActionFloat(myPoint, "-" + (prevGloria - G.player.gloria));
+      } else if(/usou <b>|Revoada em Bando/.test(newLogs)){
+        sfxAbility(); abilityGlow(null);
+      } else if(/atacou <b>|mordeu|golpeou/.test(newLogs)){
+        sfxAttack();
+      } else if(!G.over){
+        sfxCard(false);
+      }
+    }
     ONLINE.lastLogSeq = G.logSeq;
   }
   /* som da partida online: começa aqui (e o primeiro toque libera o
@@ -257,6 +366,7 @@ function onlineApply(data){
 }
 async function onlineSend(action){
   if(ONLINE.sending) return;
+  var fx = onlineFxSnapshot(action);
   ONLINE.sending = true;
   try {
     /* 404 = instância sem a sala na memória: repete a mesma jogada.
@@ -270,11 +380,7 @@ async function onlineSend(action){
     }
     if(r.data.game || r.data.status) onlineApply(r.data);
     if(!r.data.ok && r.data.error) hint("<b>" + esc(r.data.error) + "</b>");
-    if(r.data.ok){
-      if(action.type === "command" || action.type === "freeAttack") sfxAttack();
-      else if(action.type === "scenario") sfxScenario(G.scenario ? G.scenario.defId : null);
-      else sfxCard(action.type === "summon");
-    }
+    if(r.data.ok) onlineFxPlay(fx, action);
     render();
   } catch(e){
     hint("<b>Sem conexão por um instante.</b> A partida está guardada no servidor; tenta de novo.");
@@ -350,6 +456,7 @@ document.addEventListener("click", function(ev){
   }
   var boardActions = ["hand-card","field-card","summon-slot","summon-auto",
     "play-scenario","play-inspire","play-ressurreicao","play-dissipar","sacrifice-confirm",
+    "sacrifice-free-start","sacrifice-free-confirm",
     "ressurreicao-direct","ressurreicao-confirm","ressurreicao-back","ressurreicao-repick",
     "swap-card","cancel","attack-gloria",
     "end-turn","submundo-pick","quit-board","start-duel","back-menu",
@@ -395,6 +502,8 @@ document.addEventListener("click", function(ev){
   }
   if(action === "cancel"){
     document.getElementById("overlay-submundo").classList.remove("open");
+    /* Revoada começada não cancela: termina os ataques primeiro */
+    if(flockInProgress()){ hint(flockHint(G.pending)); render(); return; }
     clearSelection();
     hint(myTurn ? defaultHint() : "Turno do seu amigo…");
     render();
@@ -462,7 +571,26 @@ document.addEventListener("click", function(ev){
     }
     return;
   }
-  if(action === "end-turn"){ clearSelection(); onlineSend({type: "endTurn"}); return; }
+  if(action === "end-turn"){
+    if(flockInProgress()){ hint(flockHint(G.pending)); render(); return; }
+    clearSelection(); onlineSend({type: "endTurn"}); return;
+  }
+  /* sacrifício grátis sem substituir: o botão na carta aberta só arma
+     a confirmação na barra sob o campo (mesma função do duelo local);
+     confirmar manda a intenção e o servidor confere */
+  if(action === "sacrifice-free-start"){
+    doSacrificeFreeStart(parseInt(el.getAttribute("data-slot"), 10),
+      parseInt(el.getAttribute("data-uid"), 10));
+    return;
+  }
+  if(action === "sacrifice-free-confirm"){
+    if(G.pending && G.pending.type === "sacrifice-free"){
+      var sacFreeSlot = G.pending.slot, sacFreeUid = G.pending.uid;
+      clearSelection();
+      onlineSend({type: "sacrificeFree", slot: sacFreeSlot, uid: sacFreeUid});
+    }
+    return;
+  }
   if(action === "summon-slot" || action === "summon-auto"){
     var uid1 = onlineHandUid(G.selectedHand);
     if(uid1 !== null) onlineSend({type: "summon", handUid: uid1,
@@ -496,6 +624,14 @@ document.addEventListener("click", function(ev){
     return;
   }
   if(action === "attack-gloria"){
+    /* Revoada em Bando: a Glória é alvo de qualquer um dos 3 ataques */
+    if(flockPending(G.pending)){
+      if(G.pending.handUid) onlineSend({type: "command", handUid: G.pending.handUid,
+        casterUid: G.pending.caster.uid, targetUid: "gloria"});
+      else onlineSend({type: "flockHit", targetUid: "gloria"});
+      clearSelection();
+      return;
+    }
     if(G.pending && G.pending.type === "attack"){
       if(G.pending.free) onlineSend({type: "freeAttack", targetUid: "gloria"});
       else onlineSend({type: "command", handUid: G.pending.handUid,
@@ -544,6 +680,15 @@ document.addEventListener("click", function(ev){
       clearSelection();
       return;
     }
+    /* Revoada em Bando: cada toque num inimigo é o alvo deste ataque;
+       o primeiro gasta a carta de Habilidade, os outros vão um a um */
+    if(flockPending(G.pending) && side === "enemy"){
+      if(G.pending.handUid) onlineSend({type: "command", handUid: G.pending.handUid,
+        casterUid: G.pending.caster.uid, targetUid: inst.uid});
+      else onlineSend({type: "flockHit", targetUid: inst.uid});
+      clearSelection();
+      return;
+    }
     if(G.pending && G.pending.type === "ability-target" &&
        (G.pending.targetSide === "any" || G.pending.targetSide === side ||
         (G.pending.targetSide === "ally" && side === "player"))){
@@ -578,20 +723,29 @@ document.addEventListener("click", function(ev){
       if(typeof scrollToRessBar === "function") scrollToRessBar();
       return;
     }
+    /* sacrifício grátis já armado: tocar em outra carta sua só troca
+       quem sai para o Submundo; a confirmação fica na barra sob o campo */
+    if(side === "player" && G.pending && G.pending.type === "sacrifice-free"){
+      G.pending = {type: "sacrifice-free", slot: slot, uid: inst.uid};
+      hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> de graça para o seu Submundo? " +
+        "Confirme na barra abaixo do campo ou cancele — cancelar não gasta nada.");
+      render();
+      if(typeof scrollToRessBar === "function") scrollToRessBar();
+      return;
+    }
     /* sacrificando: personagem escolhido na mão + toque numa carta
-       sua em campo arma a troca; confirma no botão da barra de ação */
+       sua em campo arma a troca; confirma no botão da barra de ação.
+       Troca livre: Fé curta não bloqueia, paga só min(custo, Fé). */
     if(side === "player" && G.selectedHand !== null && !G.pending &&
        defOf(G.player.hand[G.selectedHand]).type === "personagem"){
       var newD = defOf(G.player.hand[G.selectedHand]);
-      if(newD.cost > G.player.fe){
-        hint("Fé insuficiente para invocar <b>" + esc(newD.name) + "</b> (" + newD.cost + " Fé).");
-        render(); return;
-      }
+      var sacPaid = Math.min(newD.cost, G.player.fe);
       G.pending = {type: "sacrifice", handIdx: G.selectedHand, slot: slot};
       G.selectedHand = null;
       hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> (vai para o seu Submundo) para invocar <b>" +
-        esc(newD.name) + "</b> no lugar dela, pagando só os " + newD.cost +
-        " de Fé da carta nova? Confirme no botão abaixo ou cancele.");
+        esc(newD.name) + "</b> no lugar dela, pagando só " + sacPaid + " de Fé" +
+        (sacPaid < newD.cost ? " (troca livre: a carta custa " + newD.cost + ", mas a troca não bloqueia por Fé)" : " da carta nova") +
+        "? Confirme no botão abaixo ou cancele.");
       render();
       return;
     }
@@ -610,9 +764,11 @@ document.addEventListener("click", function(ev){
           G.selectedHand = null;
           G.pending = {type: "attack", attacker: inst, bonus: cmd.bonus || 0,
             hitsLeft: cmd.hits || 1, handUid: handUid, cmdId: cmd.id};
-          hint(fieldChars("enemy").length
-            ? "<b>" + esc(defOf(inst).name) + "</b> vai atacar. Clique no personagem inimigo alvo."
-            : "Campo inimigo livre! Clique na barra de <b>Glória</b> do oponente para atacar direto.");
+          hint(canAttackGloria(inst) && fieldChars("enemy").length
+            ? "<b>" + esc(defOf(inst).name) + "</b> voa: clique num inimigo ou direto na barra de Glória do oponente."
+            : fieldChars("enemy").length
+              ? "<b>" + esc(defOf(inst).name) + "</b> vai atacar. Clique no personagem inimigo alvo."
+              : "Campo inimigo livre! Clique na barra de <b>Glória</b> do oponente para atacar direto.");
           render();
           return;
         }
@@ -626,12 +782,20 @@ document.addEventListener("click", function(ev){
             hint("A habilidade de <b>" + esc(defOf(inst).name) + "</b> não pode ser usada agora: " + esc(block) + ".");
             render(); return;
           }
+          var handIdxOnline = G.selectedHand;
           G.selectedHand = null;
           var abKind = defOf(inst).ability.kind;
-          if(ABILITY_TARGET[abKind]){
+          /* dano mirado sem defensor: não há alvo para clicar, resolve
+             direto na Glória (Cérbero, Minotauro, Ciclope) */
+          var gloriaShot = (abKind === "damageOne" || abKind === "tripleAttack") &&
+            !fieldChars("enemy").length;
+          if(ABILITY_TARGET[abKind] && !gloriaShot){
             G.pending = {type: "ability-target", caster: inst, handUid: handUid,
+              handIdx: handIdxOnline,
               cmdId: cmd.id, targetSide: ABILITY_TARGET[abKind]};
-            hint("<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
+            if(abKind === "flockAttack") G.pending.flockHitsLeft = 3;
+            hint(abKind === "flockAttack" ? flockHint(G.pending)
+              : "<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
               (ABILITY_TARGET[abKind] === "any"
                 ? " Clique em qualquer carta em campo, sua ou do oponente."
                 : ABILITY_TARGET[abKind] === "ally"

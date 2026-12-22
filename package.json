@@ -6,7 +6,7 @@
  "name": "panteao-jogo",
  "private": true,
  "scripts": {
-  "build": "node tools/build-engine.js && node tools/build-tema.js && (test -f build-assets.js && node build-assets.js || true)",
+  "build": "node tools/build-engine.js && node tools/build-tema.js && node tools/build-audio.js && (test -f build-assets.js && node build-assets.js || true)",
   "build-engine": "node tools/build-engine.js"
  },
  "version": "1.0.0"

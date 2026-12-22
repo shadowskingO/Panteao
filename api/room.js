@@ -129,6 +129,10 @@ function publicView(room, side){
     freeAttack: room.freeAttack && room.freeAttack.side === side
       ? { attackerUid: room.freeAttack.attackerUid, bonus: room.freeAttack.bonus || 0 }
       : null,
+    /* Revoada em Bando esperando o próximo alvo (só quem está atacando vê) */
+    flock: room.flock && room.flock.side === side
+      ? { casterUid: room.flock.casterUid, hitsLeft: room.flock.hitsLeft }
+      : null,
     game: room.status === "waiting" ? null : view
   };
 }
@@ -164,6 +168,7 @@ module.exports = async function handler(req, res){
           state: null,
           swappedBy: { player: false, enemy: false },
           freeAttack: null,
+          flock: null,
           rematch: { player: false, enemy: false },
           lastSeen: { player: Date.now(), enemy: null },
           winner: null
@@ -248,6 +253,7 @@ module.exports = async function handler(req, res){
         room.rematch = { player: false, enemy: false };
         room.swappedBy = { player: false, enemy: false };
         room.freeAttack = null;
+        room.flock = null;
         room.version++;
         await saveRoom(room);
         const newSide = side === "player" ? "enemy" : "player";

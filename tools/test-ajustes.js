@@ -1,6 +1,7 @@
 /* Teste local da lista de ajustes: layout é conferido no CSS/DOM,
-   aqui vão as regras (contra-ataque único, baralho de 46 espelhado,
-   Ressurreição, Hades dos dois lados, sacrifício) no motor real. */
+   aqui vão as regras (contra-ataque único, baralho de 50 espelhado
+   com os 36 personagens divididos 18/18, Ressurreição, Hades dos
+   dois lados, sacrifício) no motor real. */
 const fs = require("fs");
 const path = require("path");
 const Module = require("module");
@@ -9,7 +10,8 @@ const stubs = `
 function __dummyEl(){
   var base = {
     classList: { add: function(){}, remove: function(){}, contains: function(){ return false; }, toggle: function(){} },
-    style: {}, dataset: {}, parentNode: null, textContent: "", innerHTML: "", hidden: false, value: "",
+    style: new Proxy({}, { get: function(){ return function(){}; },
+      set: function(){ return true; } }), dataset: {}, parentNode: null, textContent: "", innerHTML: "", hidden: false, value: "",
     addEventListener: function(){}, setAttribute: function(){}, removeAttribute: function(){},
     getAttribute: function(){ return null; }, appendChild: function(){}, removeChild: function(){},
     querySelector: function(){ return __dummyEl(); },
@@ -60,17 +62,17 @@ function sameCounts(a, b){
   return JSON.stringify(ka) === JSON.stringify(kb) && ka.every(k => a[k] === b[k]);
 }
 
-/* 5) baralho de 46, ações espelhadas, personagens equilibrados */
+/* 5) baralho de 50, ações espelhadas, 36 personagens divididos 18/18 */
 for(let i = 0; i < 200; i++){
   const decks = T.buildDuelDecks();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 46, "baralho com 46 cartas");
+    ok(deck.length === 50, "baralho com 50 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     const cmds = deck.filter(c => T.defOf(c).type === "comando");
     const scens = deck.filter(c => T.defOf(c).type === "cenario");
-    ok(chars.length === 14 && cmds.length === 28 && scens.length === 4,
-      "14 personagens + 28 comandos + 4 cenários");
+    ok(chars.length === 18 && cmds.length === 28 && scens.length === 4,
+      "18 personagens + 28 comandos + 4 cenários");
     ok(cmds.filter(c => c.defId === "ressurreicao").length === 2, "2 Ressurreições por baralho");
     ok(cmds.filter(c => c.defId === "dissipar").length === 2, "2 Dissipar o Campo por baralho");
     const buckets = [
@@ -79,16 +81,27 @@ for(let i = 0; i < 200; i++){
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost >= 5 && T.defOf(c).cost <= 6).length,
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost >= 7).length
     ];
-    ok(JSON.stringify(buckets) === "[1,3,8,2]", "curva 1 titã/3 baratos/8 médios/2 caros: " + buckets);
-    /* pacotes 12/11/12/11 distribuídos: nenhum trecho sem personagem */
-    let off = 0;
-    for(const size of [12, 11, 12, 11]){
-      const packet = deck.slice(off, off + size); off += size;
-      const pc = packet.filter(c => T.defOf(c).type === "personagem").length;
-      ok(pc >= 3 && pc <= 4, "pacote com 3–4 personagens");
-      ok(packet.filter(c => T.defOf(c).type === "cenario").length === 1, "1 cenário por pacote");
-    }
+    /* pareamento por força: titãs sempre 2/2 e baratos 4/5; os caros
+       (custo 7+ sem titã, 4 no total) podem ficar 2/2 ou 3/1 conforme
+       o par de força parecida de cada sorteio */
+    ok(buckets[0] === 2, "2 titãs por lado: " + buckets);
+    ok((buckets[1] === 4 || buckets[1] === 5) &&
+       buckets[3] >= 1 && buckets[3] <= 3 &&
+       buckets[0] + buckets[1] + buckets[2] + buckets[3] === 18,
+      "curva 2 titãs/4-5 baratos/médios/1-3 caros: " + buckets);
+    /* 5 pacotes de 10 distribuídos: personagens 4/3/4/3/4, cenário 1/1/1/1/0 */
+    [4, 3, 4, 3, 4].forEach((want, pi) => {
+      const packet = deck.slice(pi * 10, pi * 10 + 10);
+      ok(packet.filter(c => T.defOf(c).type === "personagem").length === want,
+        "pacote " + pi + " com " + want + " personagens");
+      ok(packet.filter(c => T.defOf(c).type === "cenario").length === (pi < 4 ? 1 : 0),
+        "cenário no pacote " + pi);
+    });
   }
+  const allChars = decks.player.concat(decks.enemy)
+    .filter(c => T.defOf(c).type === "personagem").map(c => c.defId);
+  ok(allChars.length === 36 && new Set(allChars).size === 36,
+    "todos os 36 personagens em toda partida, um de cada lado do par");
   ok(sameCounts(counts(decks.player.filter(c => T.defOf(c).type === "comando")),
                 counts(decks.enemy.filter(c => T.defOf(c).type === "comando"))),
      "comandos espelhados nos dois lados");

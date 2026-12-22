@@ -1,20 +1,104 @@
+function beginAbility(caster){
+  var d = defOf(caster);
+  caster.abilityUsed = true;
+  caster.abilityUsedBattle = true;
+  logMsg("<b>" + esc(d.name) + "</b> usou <b>" + esc(d.ability.name) + "</b>.");
+  sfxAbility();
+  abilityGlow(caster.uid);
+  render();
+  spawnFloat(caster.uid, d.ability.name, "info");
+}
+/* Um ataque da Revoada em Bando (Harpia): 4 de dano no alvo escolhido
+   para ESTE ataque — carta inimiga (dano de habilidade: a DEF reduz,
+   mínimo 1, e a Mãe Terra entra depois, via dealDamage; avanço,
+   tremida, número e "aute" igual a um ataque) ou a Glória direto
+   (tremida do tabuleiro e som crítico, via hitGloriaWithAbility).
+   Contra-ataque de guarda não revida habilidade, igual às outras. */
+function flockHit(caster, target, hitNo){
+  var side = sideOf(caster);
+  var foe = other(side);
+  var amount = defOf(caster).ability.amount;
+  if(target === "gloria" && G.mode === "duel"){
+    logMsg("Ataque " + hitNo + " da <b>Revoada em Bando</b>: a <b>Harpia</b> voou " +
+      "direto na Glória, <b>" + amount + " de dano</b>.",
+      side === "player" ? "good" : "bad");
+    hitGloriaWithAbility(caster, amount);
+    return;
+  }
+  if(!target || sideOf(target) !== foe || target.hp <= 0){
+    if(G.mode === "duel") flockHit(caster, "gloria", hitNo);
+    return;
+  }
+  var fromPoint = boardPoint(cardEl(caster.uid));
+  var toPoint = boardPoint(cardEl(target.uid));
+  logMsg("Ataque " + hitNo + " da <b>Revoada em Bando</b>: a <b>Harpia</b> atacou <b>" +
+    esc(defOf(target).name) + "</b> (" + amount + " de dano, a DEF reduz).");
+  var dealt = dealDamage(target, amount, {source: caster, kind: "ability"});
+  checkDeaths();
+  render();
+  lungeCard(caster.uid, fromPoint, toPoint);
+  if(dealt > 0){
+    hitCard(target.uid);
+    spawnActionFloat(toPoint, "-" + dealt);
+    setTimeout(function(){ if(SOUND.on) sfxAttack(); }, 170);
+  }
+}
+/* Alvo de cada ataque da Revoada quando quem usa é a máquina (duelo ou
+   monstro da campanha), escolhido um a um com o campo já atualizado:
+   fecha na Glória se os ataques que faltam zeram ela; senão derruba
+   quem dá para derrubar (o mais valioso), foca em quem cai com os
+   ataques restantes, e não desperdiça ataque em desvio/devolução nem
+   em DEF que reduz tudo a 1 quando a Glória leva os 4 cheios. */
+function aiFlockTarget(caster, hitsLeft){
+  var foe = other(sideOf(caster));
+  var amount = defOf(caster).ability.amount;
+  var foes = fieldChars(foe).filter(function(t){ return t.hp > 0 && !t.destroyed; });
+  if(!foes.length) return G.mode === "duel" ? "gloria" : null;
+  if(G.mode === "duel" && G[foe].gloria <= amount * hitsLeft) return "gloria";
+  function eff(t){
+    var dmg = Math.max(1, amount - effDef(t));
+    if(auraCount(t, "auraHalve") > 0 && dmg > 1) dmg = Math.max(1, Math.floor(dmg / 2));
+    return dmg;
+  }
+  var hittable = foes.filter(function(t){ return !t.dodgeReady && !t.reflectReady; });
+  var killable = hittable.filter(function(t){ return t.hp <= eff(t); })
+    .sort(function(a,b){ return defOf(b).cost - defOf(a).cost || effAtk(b) - effAtk(a); });
+  if(killable.length) return killable[0];
+  var focus = hittable.filter(function(t){ return t.hp <= eff(t) * hitsLeft; })
+    .sort(function(a,b){ return defOf(b).cost - defOf(a).cost || effAtk(b) - effAtk(a); });
+  if(focus.length) return focus[0];
+  if(G.mode === "duel" &&
+     (!hittable.length || hittable.every(function(t){ return eff(t) <= 1; })))
+    return "gloria";
+  if(G.mode !== "duel")
+    return (hittable.length ? hittable : foes)
+      .slice().sort(function(a,b){ return a.hp - b.hp; })[0];
+  return hittable.slice()
+    .sort(function(a,b){ return (effAtk(b) + defOf(b).cost) - (effAtk(a) + defOf(a).cost); })[0];
+}
 function resolveAbility(caster, target){
   var side = sideOf(caster);
   var foe = other(side);
   var d = defOf(caster);
   var ab = d.ability;
-  caster.abilityUsed = true;
-  caster.abilityUsedBattle = true;
-  logMsg("<b>" + esc(d.name) + "</b> usou <b>" + esc(ab.name) + "</b>.");
-  sfxAbility();
-  render();
-  spawnFloat(caster.uid, ab.name, "info");
+  beginAbility(caster);
   switch(ab.kind){
     case "damageOne":
-      dealDamage(target, ab.amount, {source: caster, kind: "ability"});
+      if(target) dealDamage(target, ab.amount, {source: caster, kind: "ability"});
+      else if(G.mode === "duel" && !fieldChars(foe).length){
+        logMsg("Sem defensor em campo, <b>" + esc(ab.name) + "</b> de <b>" + esc(d.name) +
+          "</b> acertou a Glória direto: <b>" + ab.amount + " de dano</b>.");
+        hitGloriaWithAbility(caster, ab.amount);
+      }
       break;
     case "damageAll":
-      fieldChars(foe).slice().forEach(function(t){ dealDamage(t, ab.amount, {source: caster, kind: "ability"}); });
+      if(fieldChars(foe).length)
+        fieldChars(foe).slice().forEach(function(t){ dealDamage(t, ab.amount, {source: caster, kind: "ability"}); });
+      else if(G.mode === "duel"){
+        logMsg("Sem defensor em campo, <b>" + esc(ab.name) + "</b> de <b>" + esc(d.name) +
+          "</b> acertou a Glória direto: <b>" + ab.amount + " de dano</b>.");
+        hitGloriaWithAbility(caster, ab.amount);
+      }
       break;
     case "stunAll":
       fieldChars(foe).slice().forEach(function(t){ stunChar(t, caster); });
@@ -66,6 +150,15 @@ function resolveAbility(caster, target){
       render(); spawnFloat(target.uid, "+" + ab.amount + " ATQ", "info");
       break;
     case "mutualAttack": {
+      if(G.mode === "duel" && !fieldChars(foe).length){
+        /* sem defensor do outro lado, a fúria cai toda na Glória:
+           cada carta aliada golpeia direto, com o ATQ dela */
+        logMsg("A fúria da guerra tomou o campo: sem defensor do outro lado, todas as cartas aliadas atacaram a Glória direto!");
+        fieldChars(side).slice().forEach(function(c){
+          if(c.hp > 0 && sideOf(c) === side) resolveAttack(c, "gloria", 0);
+        });
+        break;
+      }
       var hits = [];
       ["player","enemy"].forEach(function(s){
         G[s].field.forEach(function(c, i){
@@ -170,10 +263,17 @@ function resolveAbility(caster, target){
       break;
     case "tripleAttack":
       for(var h = 0; h < 3; h++){
-        if(!target || target.hp <= 0 || sideOf(target) !== foe) break;
         if(caster.hp <= 0 || sideOf(caster) !== side) break;
-        logMsg("Cabeça " + (h + 1) + " do <b>Cérbero</b> mordeu!");
-        resolveAttack(caster, target, 0);
+        if(target && target.hp > 0 && sideOf(target) === foe){
+          logMsg("Cabeça " + (h + 1) + " do <b>Cérbero</b> mordeu!");
+          resolveAttack(caster, target, 0);
+        } else if(G.mode === "duel" &&
+                  !fieldChars(foe).filter(function(t){ return t.hp > 0; }).length){
+          /* sem defensor (ou o último caiu na mordida anterior), a
+             cabeça que sobrou morde a Glória direto, com o ATQ dele */
+          logMsg("Cabeça " + (h + 1) + " do <b>Cérbero</b> mordeu sem defensor em campo!");
+          resolveAttack(caster, "gloria", 0);
+        } else break;
       }
       break;
     case "mountAlly": {
@@ -189,25 +289,32 @@ function resolveAbility(caster, target){
         "</b> por cima dos defensores: <b>" + esc(defOf(target).name) +
         "</b> atacou a Glória direto, <b>" + mountDmg + " de dano</b>.",
         side === "player" ? "good" : "bad");
-      damageGloria(foe, mountDmg);
+      hitGloriaWithAbility(target, mountDmg);
       caster.destroyed = true;
       caster.noSave = true;
       logMsg("Depois do voo, o <b>Pégaso</b> foi destruído e foi para o Submundo.");
       render();
       break;
     }
-    case "flyGloria":
-      if(G.mode === "duel"){
-        logMsg("<b>" + esc(d.name) + "</b> voou por cima dos defensores e atacou a Glória direto: " + ab.amount + " de dano.");
-        damageGloria(foe, ab.amount);
-      } else {
-        var prey = fieldChars(foe).slice().sort(function(a,b){ return a.hp - b.hp; })[0];
-        if(prey){
-          logMsg("<b>" + esc(d.name) + "</b> mergulhou sobre <b>" + esc(defOf(prey).name) + "</b>: " + Math.max(1, ab.amount - effDef(prey)) + " de dano (a DEF reduz).");
-          dealDamage(prey, ab.amount, {source: caster, kind: "ability"});
-        }
+    case "flockAttack": {
+      /* Revoada em Bando resolvida de uma vez (máquina/monstro): 3
+         ataques de 4 de dano, alvo de cada um escolhido na hora —
+         lista de alvos se vier pronta, senão a escolha sensata da IA.
+         O jogador escolhe um a um pelo pendente (resolvePlayerFlockHit),
+         sem passar por aqui. Se a Harpia cair no meio (dano devolvido)
+         ou a partida acabar, os ataques que faltam param. */
+      for(var fh = 1; fh <= 3; fh++){
+        if(caster.hp <= 0 || caster.destroyed || sideOf(caster) !== side) break;
+        if(G.mode === "duel" && G[foe].gloria <= 0) break;
+        if(G.mode !== "duel" && !fieldChars(foe).length) break;
+        var chosen = Array.isArray(target) ? target[fh - 1] : null;
+        if(chosen === null || chosen === undefined)
+          chosen = aiFlockTarget(caster, 4 - fh);
+        if(!chosen) break;
+        flockHit(caster, chosen, fh);
       }
       break;
+    }
   }
   checkDeaths();
   render();
@@ -230,8 +337,12 @@ function abilityBlockReason(caster){
     case "deathDefArm": return caster.deathDefReady ? "a pele já está de prontidão" : null;
     case "deathDragArm": return caster.deathDragReady ? "Caríbdis já está à espera" : null;
     case "scalingArm": return caster.scalingReady ? "a Força Bruta já está valendo" : null;
-    case "damageOne": case "stunOne": case "petrify": case "tripleAttack":
-    case "damageAll": case "stunAll": case "mutualAttack":
+    case "damageOne": case "tripleAttack":
+    case "damageAll": case "mutualAttack":
+      /* habilidade de dano sem defensor acerta a Glória direto (duelo);
+         na campanha não há Glória, então continua precisando de alvo */
+      return (foes.length || G.mode === "duel") ? null : "não há inimigo em campo";
+    case "stunOne": case "petrify": case "stunAll":
       return foes.length ? null : "não há inimigo em campo";
     case "stunGender":
       return foes.some(function(t){ return defOf(t).gender === ab.gender; }) ? null
@@ -249,8 +360,10 @@ function abilityBlockReason(caster){
       return fieldChars(side).some(function(t){ return t.hp < effMaxHp(t); }) ? null : "nenhum aliado está ferido";
     case "draw":
       return (G.mode === "campaign" && side === "enemy") ? "monstros não compram cartas" : null;
-    case "flyGloria":
-      return (G.mode === "duel" || foes.length) ? null : "não há alvo para o mergulho";
+    case "flockAttack":
+      /* no duelo a Glória é sempre um alvo válido, mesmo com defensores;
+         na campanha não há Glória, então precisa de inimigo em campo */
+      return (G.mode === "duel" || foes.length) ? null : "não há inimigo em campo para a Revoada";
     case "mountAlly":
       if(G.mode !== "duel") return "a Montaria Alada só vale no duelo, atacando a Glória";
       return fieldChars(side).some(function(c){
@@ -331,8 +444,46 @@ function defaultHint(){
   else base = "Jogue um <b>Comando</b> sobre um personagem seu para atacar ou usar a habilidade dele. Fé restante: <b>" + G.player.fe + "</b>.";
   return notice ? notice + " " + base : base;
 }
+/* Um alvo escolhido pelo jogador na Revoada em Bando: a carta de
+   Habilidade e a Fé só são gastas no PRIMEIRO ataque (antes disso,
+   cancelar não gasta nada); depois de cada ataque o pendente volta
+   pedindo o próximo alvo — mesma carta, outra carta ou a Glória —
+   até fechar os 3. Alvo que caiu no meio não trava nada: os ataques
+   que sobram escolhem outro alvo ou a Glória. */
+function resolvePlayerFlockHit(pend, target){
+  var caster = pend.caster;
+  if(!caster || sideOf(caster) !== "player" || caster.hp <= 0 || caster.destroyed){
+    clearSelection(); hint(defaultHint()); render(); return;
+  }
+  if(target !== "gloria" && sideOf(target) !== "enemy") return;
+  if(target === "gloria" && G.mode !== "duel") return;
+  var hitsLeft = pend.flockHitsLeft || 3;
+  var hitNo = 4 - hitsLeft;
+  var first = pend.handIdx !== null && pend.handIdx !== undefined;
+  clearSelection();
+  if(first){
+    consumeHandCard("player", pend.handIdx);
+    beginAbility(caster);
+  }
+  flockHit(caster, target, hitNo);
+  if(checkEnd()){ render(); return; }
+  if(hitsLeft > 1 && caster.hp > 0 && !caster.destroyed &&
+     sideOf(caster) === "player" &&
+     (G.mode === "duel" || fieldChars("enemy").length)){
+    G.pending = {type:"ability-target", caster:caster, handIdx:null,
+      cmdId:pend.cmdId, targetSide:"enemy", flockHitsLeft:hitsLeft - 1};
+    hint(flockHint(G.pending));
+  } else {
+    if(hitsLeft > 1)
+      logMsg("A <b>Revoada em Bando</b> parou no ataque " + hitNo +
+        ": a Harpia não está mais em campo para continuar.");
+    hint(defaultHint());
+  }
+  render();
+}
 function onHandCard(idx){
   if(!G || G.busy || G.over || G.turn !== "player") return;
+  if(flockInProgress()){ hint(flockHint(G.pending)); render(); return; }
   var inst = G.player.hand[idx];
   if(!inst) return;
   inspectDef(inst.defId);
@@ -341,7 +492,10 @@ function onHandCard(idx){
   G.selectedHand = idx;
   var d = defOf(inst);
   if(d.cost > G.player.fe){
-    hint("<b>" + esc(d.name) + "</b> custa " + d.cost + " de Fé e você tem " + G.player.fe + ". Sua Fé máxima sobe a cada turno — ou troque esta carta.");
+    hint("<b>" + esc(d.name) + "</b> custa " + d.cost + " de Fé e você tem " + G.player.fe + ". Sua Fé máxima sobe a cada turno — ou troque esta carta." +
+      (d.type === "personagem" && fieldChars("player").length
+        ? " Ou toque numa carta sua em campo para <b>trocar por ela agora</b>: a troca é livre e não bloqueia por Fé (paga só os " + G.player.fe + " que você tem)."
+        : ""));
   } else if(d.type === "personagem"){
     hint(fieldChars("player").length >= 3
       ? "Seu campo está cheio. Para invocar <b>" + esc(d.name) + "</b> (" + d.cost + " Fé), clique numa carta sua em campo para <b>sacrificar ela</b> e colocar " + esc(d.name) + " no lugar — o sacrifício é grátis, paga só o custo da carta nova."
@@ -400,6 +554,15 @@ function onFieldCard(side, slot){
     return;
   }
 
+  /* Revoada começada: tocar numa carta sua só abre o detalhe dela,
+     sem cancelar os ataques que faltam */
+  if(flockInProgress() && side !== "enemy"){
+    hint(flockHint(G.pending));
+    render();
+    openCardDetail(inst.defId, inst, side);
+    return;
+  }
+
   /* resolvendo alvo de ataque / habilidade */
   if(G.pending && ((G.pending.type === "attack" && side === "enemy") ||
      (G.pending.type === "ability-target" &&
@@ -420,6 +583,7 @@ function onFieldCard(side, slot){
       return;
     }
     if(pend.type === "ability-target"){
+      if(flockPending(pend)){ resolvePlayerFlockHit(pend, inst); return; }
       /* Montaria Alada: o Pégaso não monta em si mesmo e aliado
          atordoado não age — toque inválido não gasta nada */
       if(defOf(pend.caster).ability.kind === "mountAlly" &&
@@ -458,21 +622,31 @@ function onFieldCard(side, slot){
     return;
   }
 
+  /* sacrifício grátis já armado: tocar em outra carta sua só troca
+     quem sai para o Submundo; a confirmação fica na barra sob o campo */
+  if(side === "player" && G.pending && G.pending.type === "sacrifice-free"){
+    G.pending = {type: "sacrifice-free", slot: slot, uid: inst.uid};
+    hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> de graça para o seu Submundo? " +
+      "Confirme na barra abaixo do campo ou cancele — cancelar não gasta nada.");
+    render();
+    scrollToRessBar();
+    return;
+  }
+
   /* sacrificando: com um personagem escolhido na mão, tocar numa
      carta sua em campo arma a troca; confirma no botão da barra de
      ação (grátis, paga só o custo da carta nova) */
   if(side === "player" && G.selectedHand !== null && !G.pending &&
      defOf(G.player.hand[G.selectedHand]).type === "personagem"){
     var newD = defOf(G.player.hand[G.selectedHand]);
-    if(newD.cost > G.player.fe){
-      hint("Fé insuficiente para invocar <b>" + esc(newD.name) + "</b> (" + newD.cost + " Fé).");
-      render(); return;
-    }
+    /* troca livre: Fé curta não bloqueia — paga só o que tiver */
+    var sacPaid2 = Math.min(newD.cost, G.player.fe);
     G.pending = {type: "sacrifice", handIdx: G.selectedHand, slot: slot};
     G.selectedHand = null;
     hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> (vai para o seu Submundo) para invocar <b>" +
-      esc(newD.name) + "</b> no lugar dela, pagando só os " + newD.cost +
-      " de Fé da carta nova? Confirme no botão abaixo ou cancele.");
+      esc(newD.name) + "</b> no lugar dela, pagando só " + sacPaid2 + " de Fé" +
+      (sacPaid2 < newD.cost ? " (troca livre: a carta custa " + newD.cost + ", mas a troca não bloqueia por Fé)" : " da carta nova") +
+      "? Confirme no botão abaixo ou cancele.");
     render();
     return;
   }
@@ -515,10 +689,16 @@ function onFieldCard(side, slot){
       }
       G.selectedHand = null;
       var abKind = defOf(inst).ability.kind;
-      if(ABILITY_TARGET[abKind]){
+      /* dano mirado sem defensor: não há alvo para clicar, resolve
+         direto na Glória (Cérbero, Minotauro, Ciclope) */
+      var gloriaShot = (abKind === "damageOne" || abKind === "tripleAttack") &&
+        G.mode === "duel" && !fieldChars("enemy").length;
+      if(ABILITY_TARGET[abKind] && !gloriaShot){
         G.pending = {type:"ability-target", caster:inst, handIdx:handIdx, cmdId:cmd.id,
           targetSide: ABILITY_TARGET[abKind]};
-        hint("<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
+        if(abKind === "flockAttack") G.pending.flockHitsLeft = 3;
+        hint(abKind === "flockAttack" ? flockHint(G.pending)
+          : "<b>" + esc(defOf(inst).ability.name) + "</b>: " + esc(defOf(inst).ability.desc) +
           (ABILITY_TARGET[abKind] === "any"
             ? " Clique em qualquer carta em campo, sua ou do oponente."
             : ABILITY_TARGET[abKind] === "ally"
@@ -579,7 +759,10 @@ function onFieldCard(side, slot){
     hint("<b>" + esc(defOf(inst).name) + "</b> (" + (defOf(inst).role || "") + ") — ATQ " + effAtk(inst) + ", DEF " + effDef(inst) + ", Vida " + inst.hp + "/" + effMaxHp(inst) + "." + armedText + onCardText +
       (inst.stunned > 0 ? " Atordoado neste turno." :
        hasCmd ? " Jogue uma carta de Comando da mão sobre ele para agir." :
-       " Sem carta de Comando na mão, ele não consegue agir."));
+       " Sem carta de Comando na mão, ele não consegue agir.") +
+      (!G.pending && G.selectedHand === null
+        ? " Na carta aberta dá para <b>sacrificar ele para o Submundo de graça</b>, liberando o espaço."
+        : ""));
   } else {
     hint("<b>" + esc(defOf(inst).name) + "</b> inimigo (" + (defOf(inst).role || "") + ") — ATQ " + effAtk(inst) + ", DEF " + effDef(inst) + ", Vida " + inst.hp + "/" + effMaxHp(inst) + "." + armedText + onCardText);
   }
@@ -590,7 +773,9 @@ function onFieldCard(side, slot){
   openCardDetail(inst.defId, inst, side);
 }
 function onAttackGloria(){
-  if(!G || G.busy || G.over || !G.pending || G.pending.type !== "attack") return;
+  if(!G || G.busy || G.over || G.turn !== "player" || !G.pending) return;
+  if(flockPending(G.pending)){ resolvePlayerFlockHit(G.pending, "gloria"); return; }
+  if(G.pending.type !== "attack") return;
   var pend = G.pending;
   if(!canAttackGloria(pend.attacker)) return;
   clearSelection();
@@ -687,6 +872,7 @@ function doPlayRessurreicao(){
   $("#overlay-submundo").classList.add("open");
 }
 function scrollToRessBar(){
+  /* a barra do sacrifício grátis usa a mesma classe/estilo (ress-bar) */
   var el = document.querySelector(".ress-bar");
   if(el && el.scrollIntoView){
     var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -736,8 +922,39 @@ function doSacrificeConfirm(){
   if(sacrificeSummon("player", pend.handIdx, pend.slot)){
     hint(defaultHint());
   } else {
-    hint("Não deu para sacrificar e invocar agora. Confira a Fé e tente de novo.");
+    hint("Não deu para sacrificar e invocar agora. Tente de novo.");
   }
+  render();
+}
+/* Sacrifício grátis sem substituir: o botão mora na carta aberta
+   (toque numa carta sua em campo com nada escolhido) e só ARMA a
+   confirmação na barra sob o campo — nada sai de campo sem confirmar,
+   e cancelar não gasta nada. */
+function doSacrificeFreeStart(slot, uid){
+  if(!G || G.busy || G.over || G.turn !== "player" || G.pending || G.selectedHand !== null) return;
+  var victim = G.player.field[slot];
+  if(!victim || victim.uid !== uid) return;
+  $("#overlay-card").classList.remove("open");
+  G.pending = {type: "sacrifice-free", slot: slot, uid: uid};
+  hint("Sacrificar <b>" + esc(defOf(victim).name) + "</b> de graça para o seu Submundo? " +
+    "Confirme na barra abaixo do campo ou cancele — cancelar não gasta nada.");
+  render();
+  scrollToRessBar();
+}
+function doSacrificeFreeConfirm(){
+  if(!G || !G.pending || G.pending.type !== "sacrifice-free" ||
+     G.busy || G.over || G.turn !== "player") return;
+  var pend = G.pending;
+  var victim = G.player.field[pend.slot];
+  clearSelection();
+  if(!victim || victim.uid !== pend.uid){
+    hint("Não deu para sacrificar agora. Tente de novo.");
+    render();
+    return;
+  }
+  sacrificeToSubmundo("player", pend.slot);
+  if(checkEnd()){ render(); return; }
+  hint(defaultHint());
   render();
 }
 function doSwapCard(){
@@ -770,6 +987,7 @@ function startPlayerTurn(first){
 }
 function endPlayerTurn(){
   if(!G || G.busy || G.over || G.turn !== "player") return;
+  if(flockInProgress()){ hint(flockHint(G.pending)); render(); return; }
   clearSelection();
   continuousTicks("player");
   if(checkEnd()){ render(); return; }
@@ -806,6 +1024,47 @@ function endEnemyTurn(){
 /* ================= IA DO DUELO ================= */
 function aiHandIdx(fn){
   return G.enemy.hand.findIndex(function(c){ return fn(defOf(c), c); });
+}
+/* Sacrifício grátis da máquina, só quando abre espaço para uma
+   habilidade que precisa de vaga e vale bem a pena: Hades trazendo uma
+   carta bem mais forte de um Submundo, ou Afrodite encantando um
+   personagem bem mais forte do jogador, sacrificando o aliado mais
+   fraco (nunca o próprio conjurador). Fora isso ela não sacrifica à
+   toa — para trocar por carta da mão já existe a troca livre. */
+function aiFreeSacrificeForAbility(){
+  if(fieldChars("enemy").length < 3) return false;
+  var abIdx = aiHandIdx(function(d){ return d.kind === "ability" && d.cost <= G.enemy.fe; });
+  if(abIdx < 0) return false;
+  var caster = fieldChars("enemy").filter(function(c){
+    var kind = defOf(c).ability.kind;
+    return !c.abilityUsed && c.stunned === 0 &&
+      (kind === "reviveSubmundo" || kind === "stealChar");
+  }).sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
+  if(!caster) return false;
+  var kind = defOf(caster).ability.kind;
+  var pool = kind === "reviveSubmundo"
+    ? (G.enemy.submundo || []).concat(G.player.submundo || [])
+        .filter(function(c){ return defOf(c).type === "personagem"; })
+    : fieldChars("player");
+  var target = pool.slice().sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })[0];
+  if(!target) return false;
+  var weakSlot = -1, weakScore = Infinity;
+  G.enemy.field.forEach(function(c, i){
+    if(!c || c === caster) return;
+    var score = defOf(c).cost * 10 + c.hp +
+      ((c.auraOn || c.tickOn) ? 20 : 0) + (c.thorns > 0 ? 5 : 0);
+    if(score < weakScore){ weakScore = score; weakSlot = i; }
+  });
+  var weak = weakSlot >= 0 ? G.enemy.field[weakSlot] : null;
+  if(!weak) return false;
+  if(!(defOf(target).cost >= defOf(weak).cost + 3 ||
+       (defOf(target).cost >= defOf(weak).cost + 2 && weak.hp * 3 <= effMaxHp(weak))))
+    return false;
+  sacrificeToSubmundo("enemy", weakSlot);
+  consumeHandCard("enemy", abIdx);
+  resolveAbility(caster, target);
+  render();
+  return true;
 }
 async function aiTurn(){
   var myG = G;
@@ -876,6 +1135,13 @@ async function aiTurn(){
         if(G !== myG || G.over) return;
       }
     }
+  }
+
+  /* 2c) campo cheio e habilidade que precisa de vaga (Hades/Afrodite)
+     valendo bem a pena: sacrifica o mais fraco de graça e usa ela */
+  if(aiFreeSacrificeForAbility()){
+    await wait(800);
+    if(G !== myG || checkEnd()) return;
   }
 
   /* 3) comandos: habilidade, ataques e apoio */
@@ -1342,8 +1608,8 @@ function showRewards(node){
      apply:function(){ campaign.party.forEach(function(c){ c.atkBonus += 1; }); }},
     {id:"atena", name:"Bênção de Atena", desc:"Todos os heróis ganham +1 de DEF permanente.",
      apply:function(){ campaign.party.forEach(function(c){ c.defBonus += 1; }); }},
-    {id:"demeter", name:"Bênção de Deméter", desc:"Todos os heróis ganham +4 de vida máxima e curam 4.",
-     apply:function(){ campaign.party.forEach(function(c){ c.hpBonus += 4; if(!c.fallen) c.hp += 4; }); }},
+    {id:"demeter", name:"Bênção de Deméter", desc:"Todos os heróis ganham +4 de vida máxima e curam 10.",
+     apply:function(){ campaign.party.forEach(function(c){ c.hpBonus += 4; if(!c.fallen) c.hp = Math.min(defOf(c).hp + c.hpBonus, c.hp + 10); }); }},
     {id:"hermes", name:"Sandálias de Hermes", desc:"O grupo ganha +1 de Fé máxima em todas as próximas batalhas.",
      apply:function(){ campaign.bonusFe += 1; }}
   ];
@@ -1415,7 +1681,7 @@ function renderCollection(){
     return hay.indexOf(q) >= 0;
   });
   $("#gallery-count").textContent = "Mostrando " + shown.length + " de " + defs.length + " cartas — " +
-    CHARACTERS.length + " personagens (todos entram no sorteio do duelo), " +
+    CHARACTERS.length + " personagens (todos entram em toda partida de duelo, divididos 18 para cada lado), " +
     COMMANDS.length + " comandos e " + SCENARIOS.length + " cenários.";
   $("#collection-grid").innerHTML = shown.length ? shown.map(function(d){
     return '<div class="gallery-item">' +
@@ -1481,6 +1747,21 @@ function openCardDetail(defId, inst, side){
       "<p>Quem fica mais forte aqui: <b>" + buffed.map(function(c){ return esc(c.name); }).join(", ") + "</b>.</p>";
   }
   if(d.flavor) info += '<p><i>“' + esc(d.flavor) + '”</i></p>';
+  /* Sacrifício grátis: só na SUA carta em campo, no seu turno e com
+     nada escolhido/pendente (com ataque ou comando armado, tocar na
+     carta continua só abrindo o detalhe, sem cancelar nada). O botão
+     só arma a confirmação na barra sob o campo. */
+  if(inst && d.type === "personagem" && side === "player" && G &&
+     G.turn === "player" && !G.busy && !G.over && !G.pending &&
+     G.selectedHand === null && G.player.field.indexOf(inst) >= 0){
+    info += "<p><b>Sacrifício grátis:</b> mandar <b>" + esc(d.name) +
+      "</b> direto para o seu Submundo, sem custo de Fé e sem disparar habilidade de queda, " +
+      "liberando o espaço" + (G.mode === "campaign" ? " — na campanha, ela fica caída até ser revivida" : "") +
+      ". Pede confirmação antes.</p>" +
+      '<p><button class="btn danger" style="width:100%" data-action="sacrifice-free-start" data-slot="' +
+      G.player.field.indexOf(inst) + '" data-uid="' + inst.uid +
+      '">Sacrificar ' + esc(d.name) + ' para o Submundo (grátis)</button></p>';
+  }
   $("#card-detail").innerHTML =
     '<div class="detail-card">' + cardHTML(inst || makeCard(d.id), inst ? {live:true} : {}) + '</div>' +
     '<div class="detail-info">' + info + '</div>';
@@ -1718,6 +1999,13 @@ document.addEventListener("click", function(ev){
     case "sacrifice-confirm":
       doSacrificeConfirm();
       break;
+    case "sacrifice-free-start":
+      doSacrificeFreeStart(parseInt(el.getAttribute("data-slot"), 10),
+        parseInt(el.getAttribute("data-uid"), 10));
+      break;
+    case "sacrifice-free-confirm":
+      doSacrificeFreeConfirm();
+      break;
     case "scenario-card":
       if(G && G.scenario) openCardDetail(defOf(G.scenario).id);
       break;
@@ -1741,6 +2029,7 @@ document.addEventListener("click", function(ev){
       break;
     case "cancel":
       $("#overlay-submundo").classList.remove("open");
+      if(G && flockInProgress()){ hint(flockHint(G.pending)); render(); break; }
       if(G){ clearSelection(); hint(defaultHint()); render(); }
       break;
     case "attack-gloria":
@@ -1761,7 +2050,7 @@ document.addEventListener("keydown", function(ev){
     $("#overlay-card").classList.remove("open");
     /* Fechar o detalhe da carta ou o painel do Submundo não cancela o
        ataque/comando já escolhido (o Hades pode reabrir pelo botão) */
-    if(!cardWasOpen && !submundoWasOpen && G && G.turn === "player" && !G.busy){ clearSelection(); hint(defaultHint()); render(); }
+    if(!cardWasOpen && !submundoWasOpen && G && G.turn === "player" && !G.busy && !flockInProgress()){ clearSelection(); hint(defaultHint()); render(); }
   }
   if((ev.key === "Enter" || ev.key === " ") && ev.target.getAttribute){
     var a = ev.target.getAttribute("data-action");

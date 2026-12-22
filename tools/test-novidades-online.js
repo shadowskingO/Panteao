@@ -10,7 +10,7 @@ function inst(defId, hp) {
 }
 function cmd(defId){ return { uid: uid++, defId, type: "comando" }; }
 let room, state;
-function fresh(){ room={code:"ZEUS",swappedBy:{player:false,enemy:false},freeAttack:null}; state=engine.createDuel(); }
+function fresh(){ room={code:"ZEUS",swappedBy:{player:false,enemy:false},freeAttack:null,flock:null}; state=engine.createDuel(); }
 function G(){ engine.restore(state); return engine.getG(); }
 function save(){ state=engine.serialize(); }
 function act(side, action){ engine.restore(state); engine.apply(side, action, room); save(); }
