@@ -9,7 +9,7 @@ SKIP = {"lib/engine.js", "assets/tema-sem-cenario.mp3",
         "assets/camada-floresta.mp3", "assets/camada-oceano.mp3",
         "assets/camada-etna.mp3", "assets/camada-tempestade.mp3",
         "assets/camada-batalha.mp3", "assets/dano-carta.mp3",
-        "assets/dano-gloria.mp3", "assets/habilidade-coro.mp3"}
+        "assets/dano-gloria.mp3", "assets/habilidade-coro.mp3", "assets/submundo-orfeu-v1.mp3"}
 # gerados no build: engine, tema e áudios remontados dos pedaços .b64
 # (arquivo inteiro não cabe no upload por argumento das ferramentas)
 

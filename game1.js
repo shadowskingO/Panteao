@@ -974,14 +974,20 @@ var SFX_FILES = {
    floresta/oceano/etna ~4 dB abaixo da trilha; na Tempestade os
    trovões naturais marcados (estalo domado) com a chuva sintetizada;
    no Campo de Batalha os tambores naturais na frente (~5 dB acima)
-   e a marcha sintetizada baixa atrás. Submundo e tema sem cenário
-   não têm camada: continuam como estavam. */
+   e a marcha sintetizada baixa atrás. No Submundo a camada é a
+   própria música do cenário (lira do Orfeu em arquivo, loop
+   baixo); o tema sem cenário continua como estava. */
 var NATURAL_LAYERS = {
   floresta: {src: "assets/camada-floresta.mp3", vol: 0.13},
   oceano:   {src: "assets/camada-oceano.mp3", vol: 0.12},
   etna:     {src: "assets/camada-etna.mp3", vol: 0.16},
   olimpo:   {src: "assets/camada-tempestade.mp3", vol: 0.24},
-  batalha:  {src: "assets/camada-batalha.mp3", vol: 0.32}
+  batalha:  {src: "assets/camada-batalha.mp3", vol: 0.32},
+  /* Submundo: a música completa do Orfeu aprovada pelo Mateus
+     (lira grave, uma oitava abaixo, escura e suave), em loop
+     baixo com crossfade na emenda, no lugar do lamento
+     sintetizado. Nome novo (v1) pra não servir cache antigo. */
+  "submundo-cen": {src: "assets/submundo-orfeu-v1.mp3", vol: 0.16}
 };
 function loadAudioFile(src){
   if(SOUND.fileBuffers[src]) return Promise.resolve(SOUND.fileBuffers[src]);

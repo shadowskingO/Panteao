@@ -303,9 +303,8 @@ function startAmbience(scen){
       noiseLayer("lowpass", 980, 0.4, 0.05, 0.11, 0.006, SOUND.rainNoise, 1.31, 0.3, true);
       noiseLayer("lowpass", 360, 0.5, 0.055, 0.045, 0.01, SOUND.brownNoise, 0.82, 0, true);
       break;
-    case "submundo-cen": /* tom grave parado (Ré e Lá, a base do lamento) e ar frio, tudo bem baixinho */
-      drone(73.42, 0.007); drone(55, 0.009);
-      noiseLayer("lowpass", 220, 0.5, 0.003, 0.04, 0.0015);
+    case "submundo-cen": /* só a música do Orfeu em arquivo (camada
+       abaixo), sem drone nem ruído por cima dela */
       break;
     case "batalha": /* poeira e vento seco; os tambores vêm da trilha */
       noiseLayer("lowpass", 380, 0.5, 0.013, 0.06, 0.007);
@@ -442,7 +441,10 @@ function scheduleStep(step, bar, t){
      a marcha sintetizada só entra com cenário ativo */
   if(!scen) return;
   var cfg = MUSIC[scen] || MUSIC.base;
-  if(cfg.orpheus){ scheduleOrpheusStep(step, bar, t, cfg); return; }
+  /* Submundo: quem toca é a música do Orfeu em arquivo
+     (NATURAL_LAYERS), em loop baixo; o lamento sintetizado
+     (scheduleOrpheusStep) ficou aposentado pra não dobrar. */
+  if(cfg.orpheus){ return; }
   var root = MUSIC_ROOTS[bar % 4];
   var barDur = cfg.step * 16;
   /* percussão de guerra e escudos */
