@@ -981,14 +981,15 @@ function render(){
 /* ================= BARALHOS ================= */
 function commandDeckCards(campaign){
   /* Duelo: composição espelhada nos dois lados (count acima), incluindo
-     2 Ressurreições e 2 Dissipar o Campo por baralho. Campanha: composição anterior, com
-     2 a menos de Ataque e de Habilidade e sem Ressurreição (o grupo
-     caído não vai para o Submundo, então ela não teria alvo). */
+     2 Ressurreições, 2 Dissipar o Campo, 2 Bênção do Olimpo e
+     2 Proteção do Olimpo por baralho. Campanha: composição anterior, com
+     2 a menos de Ataque e de Habilidade e sem Ressurreição, Bênção nem
+     Proteção (cartas do duelo; a campanha não tem Glória para proteger). */
   var cards = [];
   COMMANDS.forEach(function(c){
     var n = c.count;
     if(campaign && (c.id === "ataque" || c.id === "habilidade")) n -= 2;
-    if(campaign && c.id === "ressurreicao") n = 0;
+    if(campaign && (c.id === "ressurreicao" || c.id === "bencao" || c.id === "protecao")) n = 0;
     for(var i = 0; i < n; i++) cards.push(makeCard(c.id));
   });
   return cards;
@@ -1005,7 +1006,7 @@ function scenarioCards(n, copies, chosen){
   return cards;
 }
 function buildDuelDecks(){
-  /* Baralho de 50: 18 personagens + 28 comandos + 4 cenários.
+  /* Baralho de 54: 18 personagens + 32 comandos + 4 cenários.
      TODOS os 36 personagens entram em toda partida de duelo,
      divididos 18 para cada lado — ninguém descansa. Os 4 titãs são
      pareados entre si (2 para cada lado) e os outros 32 são
@@ -1058,18 +1059,19 @@ function buildDuelDecks(){
     var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
     var cmdCards = shuffle(commandDeckCards());
     var scenCards = shuffle(scenarioCards(4, 1, scenSet));
-    /* 5 pacotes de 10 (= 50): personagens 4/3/4/3/4, cenário 1 em
+    /* 5 pacotes (11/11/11/11/10 = 54): personagens 4/3/4/3/4, cenário 1 em
        quatro dos pacotes (1/1/1/1/0), comandos completando cada
-       pacote até 10. O último pacote do array é o topo do baralho
+       pacote. O último pacote do array é o topo do baralho
        (a compra tira do fim), então a mão inicial também nasce
        misturada. */
     var charCounts = [4, 3, 4, 3, 4];
     var scenCounts = [1, 1, 1, 1, 0];
+    var packetSizes = [11, 11, 11, 11, 10];
     var packets = [];
     for(var p = 0; p < 5; p++){
       var packet = charCards.splice(0, charCounts[p])
         .concat(scenCards.splice(0, scenCounts[p]));
-      packet = packet.concat(cmdCards.splice(0, 10 - packet.length));
+      packet = packet.concat(cmdCards.splice(0, packetSizes[p] - packet.length));
       packets.push(shuffle(packet));
     }
     return packets[0].concat(packets[1], packets[2], packets[3], packets[4]);
@@ -1264,9 +1266,9 @@ function removeAndRegisterDeath(inst, side){
   }
   render();
 }
-/* Dano: ataque desconta a DEF antes de chegar aqui; dano de habilidade
-   também é reduzido pela DEF do alvo (mínimo 1), exceto quando vem com
-   ignoreDef — só o Devorar o Tempo do Cronos (kind "dot"). Contra-ataque
+/* Dano: ataque desconta a DEF antes de chegar aqui (inclusive os 3
+   golpes do Cérbero); dano de habilidade ignora a DEF, e o Devorar
+   o Tempo idem (kind "dot"). Contra-ataque
    é cheio (4) antes da Mãe Terra. Desvio (Aquiles) e devolução
    (Odisseu) interceptam ataque, habilidade e contra-ataque — não o
    dano contínuo do Cronos. Mãe Terra (Gaia ativada em campo) entra por
@@ -1281,8 +1283,9 @@ function dealDamage(target, amount, opts){
   var source = opts.source || null;
   var kind = opts.kind || "ability";
   if(!target || amount <= 0) return 0;
-  if(kind === "ability" && !opts.ignoreDef)
-    amount = Math.max(1, amount - effDef(target));
+  /* dano de habilidade ignora a DEF (decisão do Mateus em 26/12/2026;
+     o Cérbero é a exceção e bate via resolveAttack, respeitando a DEF).
+     A Mãe Terra continua cortando pela metade depois, abaixo. */
   if(kind === "attack" || kind === "ability" || kind === "counter"){
     if(target.dodgeReady){
       target.dodgeReady = false;
@@ -1411,6 +1414,16 @@ function healChar(inst, amount){
   return healed;
 }
 function damageGloria(side, amount){
+  /* Proteção do Olimpo: o escudo armado impede por completo o
+     próximo dano direto na Glória (qualquer fonte) e some. */
+  if(amount > 0 && G[side].gloriaShield){
+    G[side].gloriaShield = false;
+    logMsg("A <b>Proteção do Olimpo</b> bloqueou o dano direto na Glória" +
+      (side === "player" ? "!" : " do oponente!") + " O escudo se desfez.", "good");
+    render();
+    spawnGloriaFloat(side, "Bloqueado!");
+    return;
+  }
   var point = boardPoint(document.getElementById("gloria-" + side));
   G[side].gloria -= amount;
   render();
@@ -1531,6 +1544,43 @@ function reviveFromSubmundo(side, fromSide, inst, slot){
    só os 5 de Fé da própria Ressurreição. */
 function ownSubmundoChars(side){
   return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "personagem"; });
+}
+/* Cartas de ação já usadas: comando jogado vai para o Submundo do
+   dono (ver consumeHandCard), então é de lá que a Bênção traz. */
+function ownSubmundoActions(side){
+  return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "comando"; });
+}
+/* Bênção do Olimpo: traz até 2 ações usadas do próprio Submundo
+   para a mão. Os alvos saem antes de consumir a Bênção, para ela
+   mesma não ser alvo; depois ela vai ao Submundo como as outras. */
+function playBencao(side, handIdx, targetUids){
+  var p = G[side];
+  var targets = [];
+  (targetUids || []).forEach(function(uid){
+    var c = (p.submundo || []).filter(function(x){ return x.uid === uid; })[0];
+    if(c && defOf(c).type === "comando" && targets.indexOf(c) < 0) targets.push(c);
+  });
+  if(!targets.length || targets.length > 2) return false;
+  targets.forEach(function(c){ p.submundo.splice(p.submundo.indexOf(c), 1); });
+  consumeHandCard(side, handIdx);
+  targets.forEach(function(c){ p.hand.push(c); });
+  logMsg((side === "player" ? "Você usou" : "O oponente usou") +
+    " a <b>Bênção do Olimpo</b>: " + targets.map(function(c){
+      return "<b>" + esc(defOf(c).name) + "</b>"; }).join(" e ") +
+    (targets.length > 1 ? " voltaram" : " voltou") + " do Submundo para a mão.");
+  render();
+  return true;
+}
+/* Proteção do Olimpo: arma o escudo da Glória (não acumula). */
+function playProtecao(side, handIdx){
+  if(G[side].gloriaShield) return false;
+  consumeHandCard(side, handIdx);
+  G[side].gloriaShield = true;
+  logMsg((side === "player" ? "Você armou" : "O oponente armou") +
+    " a <b>Proteção do Olimpo</b>: o próximo dano direto na Glória" +
+    (side === "player" ? "" : " dele") + " será impedido.");
+  render();
+  return true;
 }
 /* Sacrificar para substituir: a carta do campo vai para o Submundo
    (sem disparar habilidades de queda) e a nova entra no mesmo lugar.

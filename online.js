@@ -613,6 +613,40 @@ document.addEventListener("click", function(ev){
     clearSelection();
     return;
   }
+  if(action === "play-bencao"){
+    var benInst = G.player.hand[G.selectedHand];
+    if(!benInst) return;
+    if(defOf(benInst).cost > G.player.fe){ hint("Fé insuficiente para a <b>Bênção do Olimpo</b>."); render(); return; }
+    if(!ownSubmundoActions("player").length){
+      hint("<b>Bênção do Olimpo</b>: nenhuma carta de ação sua já usada no Submundo. A carta não foi gasta.");
+      render(); return;
+    }
+    G.pending = {type: "bencao-pick", handIdx: G.selectedHand, handUid: benInst.uid, picks: []};
+    G.selectedHand = null;
+    hint("<b>Bênção do Olimpo</b> (5 Fé): escolha até 2 cartas de ação já usadas do seu Submundo. Cancelar não gasta nada.");
+    render();
+    document.getElementById("overlay-submundo").classList.add("open");
+    return;
+  }
+  if(action === "bencao-confirm"){
+    if(G.pending && G.pending.type === "bencao-pick" && (G.pending.picks || []).length){
+      document.getElementById("overlay-submundo").classList.remove("open");
+      onlineSend({type: "bencao", handUid: G.pending.handUid, targetUids: G.pending.picks.slice()});
+      clearSelection();
+    }
+    return;
+  }
+  if(action === "play-protecao"){
+    var protInst = G.player.hand[G.selectedHand];
+    if(!protInst) return;
+    if(G.player.gloriaShield){
+      hint("<b>Proteção do Olimpo</b>: já há um escudo armado na sua Glória — ele não acumula. A carta não foi gasta.");
+      render(); return;
+    }
+    onlineSend({type: "protecao", handUid: protInst.uid});
+    clearSelection();
+    return;
+  }
   if(action === "play-inspire"){
     var uid3 = onlineHandUid(G.selectedHand);
     if(uid3 !== null) onlineSend({type: "inspire", handUid: uid3});
@@ -641,6 +675,18 @@ document.addEventListener("click", function(ev){
     return;
   }
   if(action === "submundo-pick"){
+    if(G.pending && G.pending.type === "bencao-pick"){
+      if(el.getAttribute("data-side") === "enemy") return;
+      var bUid2 = parseInt(el.getAttribute("data-uid"), 10);
+      var bCard2 = (G.player.submundo || []).filter(function(c){ return c.uid === bUid2; })[0];
+      if(!bCard2 || defOf(bCard2).type !== "comando") return;
+      var picks2 = G.pending.picks || (G.pending.picks = []);
+      var at2 = picks2.indexOf(bUid2);
+      if(at2 >= 0) picks2.splice(at2, 1);
+      else if(picks2.length < 2) picks2.push(bUid2);
+      render();
+      return;
+    }
     if(G.pending && G.pending.type === "ability-submundo"){
       document.getElementById("overlay-submundo").classList.remove("open");
       onlineSend({type: "command", handUid: G.pending.handUid,

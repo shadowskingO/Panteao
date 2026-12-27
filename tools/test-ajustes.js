@@ -1,5 +1,5 @@
 /* Teste local da lista de ajustes: layout é conferido no CSS/DOM,
-   aqui vão as regras (contra-ataque único, baralho de 50 espelhado
+   aqui vão as regras (contra-ataque único, baralho de 54 espelhado
    com os 36 personagens divididos 18/18, Ressurreição, Hades dos
    dois lados, sacrifício) no motor real. */
 const fs = require("fs");
@@ -62,19 +62,21 @@ function sameCounts(a, b){
   return JSON.stringify(ka) === JSON.stringify(kb) && ka.every(k => a[k] === b[k]);
 }
 
-/* 5) baralho de 50, ações espelhadas, 36 personagens divididos 18/18 */
+/* 5) baralho de 54, ações espelhadas, 36 personagens divididos 18/18 */
 for(let i = 0; i < 200; i++){
   const decks = T.buildDuelDecks();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 50, "baralho com 50 cartas");
+    ok(deck.length === 54, "baralho com 54 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     const cmds = deck.filter(c => T.defOf(c).type === "comando");
     const scens = deck.filter(c => T.defOf(c).type === "cenario");
-    ok(chars.length === 18 && cmds.length === 28 && scens.length === 4,
-      "18 personagens + 28 comandos + 4 cenários");
+    ok(chars.length === 18 && cmds.length === 32 && scens.length === 4,
+      "18 personagens + 32 comandos + 4 cenários");
     ok(cmds.filter(c => c.defId === "ressurreicao").length === 2, "2 Ressurreições por baralho");
     ok(cmds.filter(c => c.defId === "dissipar").length === 2, "2 Dissipar o Campo por baralho");
+    ok(cmds.filter(c => c.defId === "bencao").length === 2, "2 Bênção do Olimpo por baralho");
+    ok(cmds.filter(c => c.defId === "protecao").length === 2, "2 Proteção do Olimpo por baralho");
     const buckets = [
       chars.filter(c => T.defOf(c).tier === "Titã").length,
       chars.filter(c => T.defOf(c).tier !== "Titã" && T.defOf(c).cost <= 4).length,
@@ -89,9 +91,11 @@ for(let i = 0; i < 200; i++){
        buckets[3] >= 1 && buckets[3] <= 3 &&
        buckets[0] + buckets[1] + buckets[2] + buckets[3] === 18,
       "curva 2 titãs/4-5 baratos/médios/1-3 caros: " + buckets);
-    /* 5 pacotes de 10 distribuídos: personagens 4/3/4/3/4, cenário 1/1/1/1/0 */
+    /* 5 pacotes (11/11/11/11/10): personagens 4/3/4/3/4, cenário 1/1/1/1/0 */
+    let off = 0;
     [4, 3, 4, 3, 4].forEach((want, pi) => {
-      const packet = deck.slice(pi * 10, pi * 10 + 10);
+      const size = [11, 11, 11, 11, 10][pi];
+      const packet = deck.slice(off, off + size); off += size;
       ok(packet.filter(c => T.defOf(c).type === "personagem").length === want,
         "pacote " + pi + " com " + want + " personagens");
       ok(packet.filter(c => T.defOf(c).type === "cenario").length === (pi < 4 ? 1 : 0),
@@ -287,22 +291,22 @@ function freshGame(){
 }
 
 
-/* 10) dano de habilidade reduzido pela DEF; Cronos ignora; fundo = arte do cenário */
+/* 10) dano de habilidade ignora a DEF (menos Cérbero); fundo = arte do cenário */
 {
   const g = freshGame();
   const ciclope = T.makeCard("ciclope"); ciclope.hp = 13;
   const atlas = T.makeCard("atlas"); atlas.hp = 24; /* DEF 9 */
   const teseu = T.makeCard("teseu"); teseu.hp = 13; /* DEF 4 */
   g.player.field[0] = ciclope; g.enemy.field[0] = atlas; g.enemy.field[1] = teseu;
-  T.resolveAbility(ciclope, teseu); /* Pedrada 6 - DEF 4 = 2 */
-  ok(teseu.hp === 11, "Pedrada 6 contra DEF 4 causou 2");
+  T.resolveAbility(ciclope, teseu); /* Pedrada 6 cheios, ignora DEF 4 */
+  ok(teseu.hp === 7, "Pedrada 6 contra DEF 4 causou 6 cheios");
   ciclope.abilityUsed = false;
-  T.resolveAbility(ciclope, atlas); /* 6 - 9 -> mínimo 1 */
-  ok(atlas.hp === 23, "Pedrada contra DEF 9 causou o mínimo 1");
+  T.resolveAbility(ciclope, atlas); /* 6 cheios contra DEF 9 */
+  ok(atlas.hp === 18, "Pedrada contra DEF 9 causou 6 cheios");
   const cronos = T.makeCard("cronos"); cronos.hp = 26; cronos.tickOn = true;
   g.player.field[0] = cronos;
   T.continuousTicks("player"); /* 2 direto, ignorando DEF 9 e 4 */
-  ok(atlas.hp === 21 && teseu.hp === 9, "Devorar o Tempo ignora a DEF (2 cheio em todos)");
+  ok(atlas.hp === 16 && teseu.hp === 5, "Devorar o Tempo ignora a DEF (2 cheio em todos)");
   ok(T.fxBackdropHTML("oceano").includes('class="fx-scen-art" src="assets/cards/oceano.webp"'),
      "fundo do tabuleiro é a arte da carta de cenário");
   ok(T.fxBackdropHTML(null) === "", "sem cenário, fundo neutro");
@@ -318,30 +322,32 @@ function freshGame(){
   const titans = ["cronos","atlas","prometeu"].map(id => T.defOf(T.makeCard(id)));
   ok(titans.every(t => gd.def > t.def && gd.hp > t.hp && gd.atk < t.atk), "Gaia maior DEF/vida e menor ATQ dos titãs");
   const ally = T.makeCard("teseu"); ally.hp = 13; /* DEF 4 */
-  const zeus = T.makeCard("zeus"); /* ATQ 16 */
+  const zeus = T.makeCard("zeus"); /* ATQ 10 */
   const ciclope = T.makeCard("ciclope");
   g.player.field[0] = gaia; g.player.field[1] = ally;
   g.enemy.field[0] = zeus; g.enemy.field[1] = ciclope;
-  /* antes de ativar: dano cheio (16-4=12) */
+  /* antes de ativar: dano cheio (10-4=6) */
   T.resolveAttack(zeus, ally, 0);
-  ok(ally.hp === 1, "sem Mãe Terra ativada, dano cheio: " + ally.hp);
+  ok(ally.hp === 7, "sem Mãe Terra ativada, dano cheio: " + ally.hp);
   ally.hp = 13;
   T.resolveAbility(gaia, null);
   ok(gaia.auraOn, "Mãe Terra ativada");
-  /* ataque: 16-4=12 -> 6 */
+  /* ataque: 10-4=6 -> 3 */
   T.resolveAttack(zeus, ally, 0);
-  ok(ally.hp === 7, "ataque 12 virou 6 com Mãe Terra: " + ally.hp);
-  /* habilidade: Pedrada 6-4=2 -> 1 */
+  ok(ally.hp === 10, "ataque 6 virou 3 com Mãe Terra: " + ally.hp);
+  /* habilidade ignora DEF, Mãe Terra corta depois: Pedrada 6 -> 3 */
   T.resolveAbility(ciclope, ally);
-  ok(ally.hp === 6, "habilidade 2 virou 1: " + ally.hp);
+  ok(ally.hp === 7, "habilidade 6 virou 3: " + ally.hp);
   /* ímpar arredonda para baixo: dano 7 -> 3; mínimo 1: dano 1 continua 1 */
   ok(T.dealDamage(ally, 7, {source: zeus, kind: "counter"}) === 3, "7 vira 3 (para baixo)");
   ok(T.dealDamage(ally, 1, {source: zeus, kind: "counter"}) === 1, "1 continua 1 (mínimo)");
-  /* a própria Gaia também é protegida: Zeus 16-11=5 -> 2 */
+  /* a própria Gaia também é protegida: Zeus 10-11 = mínimo 1 */
   const gaiaHp = gaia.hp;
   T.resolveAttack(zeus, gaia, 0);
-  ok(gaia.hp === gaiaHp - 2, "Gaia protegida pela própria Mãe Terra: " + gaia.hp);
+  ok(gaia.hp === gaiaHp - 1, "Gaia protegida pela própria Mãe Terra: " + gaia.hp);
   /* Cronos ignora DEF, mas Mãe Terra corta: 2 -> 1 */
+  ally.hp = 13; ally.fallen = false; ally.destroyed = false;
+  g.player.field[1] = ally;
   const cronos = T.makeCard("cronos"); cronos.tickOn = true;
   g.enemy.field[0] = cronos; g.enemy.field[1] = null;
   const allyHp = ally.hp;

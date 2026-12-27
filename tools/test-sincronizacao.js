@@ -1,5 +1,5 @@
 /* Teste da sincronização de 22/12/2026 (base -> Vercel/GitHub):
-   36 personagens divididos 18/18 em toda partida (baralhos de 50,
+   36 personagens divididos 18/18 em toda partida (baralhos de 54,
    2 titãs por lado), sacrificar e invocar exigindo a Fé da carta nova, sacrifício
    grátis sem substituir, habilidade de dano sem defensor na Glória
    (destruição direta sem alvo não vira dano), voo do Pégaso/Harpia
@@ -57,23 +57,25 @@ function sameCounts(a, b){
   return JSON.stringify(ka) === JSON.stringify(kb) && ka.every(k => a[k] === b[k]);
 }
 
-/* 1) todos os 36 em toda partida, 18/18, 2 titãs por lado, 50 cartas */
+/* 1) todos os 36 em toda partida, 18/18, 2 titãs por lado, 54 cartas */
 for(let i = 0; i < 500; i++){
   const decks = T.buildDuelDecks();
   const allChars = [];
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 50, "baralho com 50 cartas");
+    ok(deck.length === 54, "baralho com 54 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     ok(chars.length === 18, "18 personagens por lado");
-    ok(deck.filter(c => T.defOf(c).type === "comando").length === 28, "28 comandos");
+    ok(deck.filter(c => T.defOf(c).type === "comando").length === 32, "32 comandos");
     ok(deck.filter(c => T.defOf(c).type === "cenario").length === 4, "4 cenários");
     ok(chars.filter(c => T.defOf(c).tier === "Titã").length === 2, "2 titãs por lado");
     ok(new Set(chars.map(c => c.defId)).size === 18, "sem repetição no lado");
     allChars.push(...chars.map(c => c.defId));
-    /* 5 pacotes de 10: personagens 4/3/4/3/4 */
+    /* 5 pacotes (11/11/11/11/10): personagens 4/3/4/3/4 */
+    let off = 0;
     [4, 3, 4, 3, 4].forEach((want, p) => {
-      const packet = deck.slice(p * 10, p * 10 + 10);
+      const size = [11, 11, 11, 11, 10][p];
+      const packet = deck.slice(off, off + size); off += size;
       ok(packet.filter(c => T.defOf(c).type === "personagem").length === want,
         "pacote " + p + " com " + want + " personagens");
     });
@@ -232,8 +234,8 @@ for(const id of ["pegaso", "harpia"]){
 /* 6) Revoada em Bando no servidor: alvo um a um, misturando carta/Glória */
 {
   const harpia = inst("harpia"), hab = cmd("habilidade");
-  const foe1 = inst("ares"); /* DEF 3, vida 14: 4-3=1 por ataque */
-  const foe2 = inst("teseu"); foe2.hp = 1; /* DEF 4: 4-4 -> mínimo 1, cai */
+  const foe1 = inst("ares"); /* DEF 3, vida 14: Revoada ignora DEF, 4 cheios */
+  const foe2 = inst("teseu"); foe2.hp = 1; /* cai com os 4 cheios */
   const S = serverGame(g => {
     g.player.field = [harpia, null, null];
     g.enemy.field = [foe1, foe2, null];
@@ -242,7 +244,7 @@ for(const id of ["pegaso", "harpia"]){
   /* ataque 1: na carta (gasta a carta de Habilidade) */
   let g = S.act("player", { type: "command", handUid: hab.uid,
     casterUid: harpia.uid, targetUid: foe1.uid });
-  ok(g.enemy.field[0].hp === 13, "revoada 1: 4-DEF3=1 no Ares");
+  ok(g.enemy.field[0].hp === 10, "revoada 1: 4 cheios ignorando DEF no Ares");
   ok(g.player.hand.length === 0, "carta de Habilidade gasta no 1º ataque");
   ok(S.room.flock && S.room.flock.hitsLeft === 2, "faltam 2 ataques escolhidos um a um");
   /* no meio da Revoada nenhuma outra jogada passa, nem encerrar turno */

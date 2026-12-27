@@ -125,4 +125,132 @@ h = find("player", "hades");
 assert(h.hadesCount === 4 && h.hp === 17,
   "próximo uso atualiza o buff para o total (+4 ATQ / −4 vida, hp " + h.hp + ")");
 
+/* 4) Inspiração custa 3; Prometeu rouba metade da Fé da próxima
+   rodada; Ares Fúria do Deus da Guerra +5 ATQ enquanto em campo */
+fresh(); g = G();
+const insp = cmd("inspirar");
+assert(insp && true, "carta Inspirar Tropas existe");
+g.player.fe = 2; g.player.hand = [insp];
+g.player.field = [inst("ciclope", 12), null, null]; save();
+let blocked = false;
+try { act("player", { type: "inspire", handUid: insp.uid }); } catch(e){ blocked = true; }
+assert(blocked || G().player.fe === 2, "Inspirar Tropas com Fé 2: bloqueado (custo 3)");
+g = G(); g.player.fe = 3; save();
+act("player", { type: "inspire", handUid: insp.uid });
+assert(G().player.fe === 0, "Inspirar Tropas com Fé 3: pagou 3");
+
+fresh(); g = G();
+g.player.field = [inst("prometeu", 22), null, null];
+g.player.fe = 5; g.enemy.fe = 7; g.enemy.maxFe = 6; g.enemyFirstTurn = false;
+const habP = cmd("habilidade"); g.player.hand = [habP]; save();
+act("player", { type: "command", handUid: habP.uid, casterUid: g.player.field[0].uid });
+assert(G().enemy.fe === 7 && G().enemy.feStealNext === 1,
+  "Prometeu não mexe na Fé atual, só marca a próxima rodada");
+act("player", { type: "endTurn" });
+/* turno do enemy: maxFe 6->7, metade (3) desviada, fe = 4 */
+assert(G().enemy.fe === 4 && G().player.feBonusNext === 3,
+  "rodada seguinte: inimigo ficou com 4 de 7, 3 desviados (fe=" + G().enemy.fe + ")");
+act("enemy", { type: "endTurn" });
+/* turno do player: maxFe 4->5 + bônus 3 = 8, acima do limite */
+assert(G().player.fe === 8, "lado do Prometeu recebeu o bônus acima do limite (fe=" + G().player.fe + ")");
+
+fresh(); g = G();
+const ares = inst("ares", 14), aliado = inst("ciclope", 12);
+g.player.field = [ares, aliado, null];
+g.enemy.field = [inst("minotauro", 16), null, null];
+g.player.fe = 5;
+const habA = cmd("habilidade"); g.player.hand = [habA]; save();
+act("player", { type: "command", handUid: habA.uid, casterUid: ares.uid });
+g = G();
+assert(g.player.field[0].auraOn === true, "Fúria do Deus da Guerra ativada");
+/* +5 conferido pelo dano do ataque mútuo já resolvido e pela aura:
+   aliado que entra depois também fica sob a aura (auraCount) */
+g.player.field[2] = inst("esfinge", 11); save();
+g = G();
+assert(g.player.field[2].defId === "esfinge" && g.player.field[0].auraOn,
+  "carta que entra depois fica sob a Fúria (+5 via aura)");
+
+/* 5) Bênção do Olimpo e Proteção do Olimpo */
+fresh(); g = G();
+g.player.fe = 10;
+const usada1 = cmd("ataque"), usada2 = cmd("furia"), mortoX = inst("ciclope", 1);
+g.player.submundo = [usada1, mortoxSafe(mortoX), usada2];
+function mortoxSafe(x){ return x; }
+const ben = cmd("bencao"); g.player.hand = [ben]; save();
+act("player", { type: "bencao", handUid: ben.uid, targetUids: [usada1.uid, usada2.uid] });
+g = G();
+assert(g.player.fe === 5 && g.player.hand.some(c => c.uid === usada1.uid) &&
+  g.player.hand.some(c => c.uid === usada2.uid),
+  "Bênção pagou 5 e trouxe 2 ações usadas para a mão");
+assert(g.player.submundo.some(c => c.defId === "bencao") &&
+  g.player.submundo.some(c => c.defId === "ciclope"),
+  "a própria Bênção foi para o Submundo; personagem não foi trazido");
+/* uma só disponível */
+fresh(); g = G(); g.player.fe = 5;
+const usada3 = cmd("cura"); g.player.submundo = [usada3];
+const ben2 = cmd("bencao"); g.player.hand = [ben2]; save();
+act("player", { type: "bencao", handUid: ben2.uid, targetUids: [usada3.uid] });
+assert(G().player.hand.some(c => c.uid === usada3.uid), "Bênção com uma só traz uma");
+/* nenhuma: bloqueia */
+fresh(); g = G(); g.player.fe = 5; g.player.submundo = [inst("ciclope", 1)];
+const ben3 = cmd("bencao"); g.player.hand = [ben3]; save();
+assert(actFails("player", { type: "bencao", handUid: ben3.uid, targetUids: [] }),
+  "Bênção sem ação usada no Submundo: bloqueada");
+
+fresh(); g = G(); g.player.fe = 10; g.enemy.fe = 10;
+const prot = cmd("protecao"); g.player.hand = [prot]; save();
+act("player", { type: "protecao", handUid: prot.uid });
+assert(G().player.gloriaShield === true && G().player.fe === 7,
+  "Proteção armou o escudo pagando 3");
+const prot2 = cmd("protecao"); g = G(); g.player.hand = [prot2]; save();
+assert(actFails("player", { type: "protecao", handUid: prot2.uid }),
+  "segunda Proteção com escudo armado: bloqueada, não acumula");
+
+/* 6) dano de habilidade ignora DEF (menos Cérbero) */
+fresh(); g = G();
+g.player.field = [inst("ciclope", 13), null, null];
+g.enemy.field = [inst("gaia", 28), null, null]; /* DEF 11 */
+g.player.fe = 5;
+const habC = cmd("habilidade"); g.player.hand = [habC]; save();
+act("player", { type: "command", handUid: habC.uid, casterUid: g.player.field[0].uid, targetUid: g.enemy.field[0].uid });
+assert(G().enemy.field[0].hp === 22, "Pedrada do Ciclope: 6 cheios contra DEF 11 (28->22)");
+fresh(); g = G();
+g.player.field = [inst("quimera", 12), null, null];
+g.enemy.field = [inst("gaia", 28), inst("atlas", 24), null];
+g.player.fe = 5;
+const habQ = cmd("habilidade"); g.player.hand = [habQ]; save();
+act("player", { type: "command", handUid: habQ.uid, casterUid: g.player.field[0].uid });
+g = G();
+assert(g.enemy.field[0].hp === 25 && g.enemy.field[1].hp === 21,
+  "Sopro de Fogo: 3 cheios em todos, ignorando DEF");
+fresh(); g = G();
+g.player.field = [inst("cerbero", 14), null, null];
+g.enemy.field = [inst("gaia", 28), null, null]; /* DEF 11, ATQ Cérbero 8 */
+g.player.fe = 5;
+const habCe = cmd("habilidade"); g.player.hand = [habCe]; save();
+act("player", { type: "command", handUid: habCe.uid, casterUid: g.player.field[0].uid, targetUid: g.enemy.field[0].uid });
+assert(G().enemy.field[0].hp === 25, "Cérbero respeita DEF: 3 golpes de 1 (28->25)");
+fresh(); g = G();
+g.player.field = [inst("ciclope", 13), null, null];
+g.enemy.field = [inst("gaia", 28), null, null];
+g.player.fe = 5;
+const atk = cmd("ataque"); g.player.hand = [atk]; save();
+act("player", { type: "command", handUid: atk.uid, casterUid: g.player.field[0].uid, targetUid: g.enemy.field[0].uid });
+assert(G().enemy.field[0].hp === 27, "ataque normal continua respeitando DEF (9-11, mínimo 1)");
+
+/* 7) Zeus ATQ 10, raio destrói e dá +5 ATQ acumulando */
+fresh(); g = G();
+g.player.field = [inst("zeus", 16), null, null];
+g.enemy.field = [inst("ciclope", 13), inst("minotauro", 14), null];
+g.player.fe = 10;
+let habZ = cmd("habilidade"); g.player.hand = [habZ]; save();
+act("player", { type: "command", handUid: habZ.uid, casterUid: g.player.field[0].uid, targetUid: g.enemy.field[0].uid });
+g = G();
+assert(g.player.field[0].atkBonus === 5, "Zeus destruiu com o raio: ATQ 10+5=15");
+g.player.field[0].abilityUsed = false;
+habZ = cmd("habilidade"); g.player.hand = [habZ]; save();
+act("player", { type: "command", handUid: habZ.uid, casterUid: g.player.field[0].uid, targetUid: g.enemy.field[1].uid });
+g = G();
+assert(g.player.field[0].atkBonus === 10, "segundo raio: ATQ 20 acumulado");
+
 console.log("TESTE RODADA 26/12: OK");

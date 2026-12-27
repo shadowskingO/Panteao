@@ -68,7 +68,7 @@ for(let i = 0; i < N; i++){
   const seen = new Set();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 50, "baralho com 50 cartas");
+    ok(deck.length === 54, "baralho com 54 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     ok(chars.length === 18, "18 personagens por baralho");
     ok(new Set(chars.map(c => c.defId)).size === 18, "personagens sem repetição no baralho");
@@ -150,10 +150,10 @@ function freshGame(){
   g.player.field[0] = harpia; g.player.field[1] = satiro;
   g.enemy.field[0] = atena; g.enemy.field[1] = ares;
   /* Revoada em Bando: 3 ataques de 4, alvo um a um (Glória, carta, Glória).
-     Atena DEF 7: 4-7 vira o mínimo 1. */
+     Atena DEF 7, mas a Revoada ignora a DEF: 4 cheios. */
   T.resolveAbility(harpia, ["gloria", atena, "gloria"]);
   ok(g.enemy.gloria === 22, "Revoada: 2 ataques na Glória tiram 8: " + g.enemy.gloria);
-  ok(atena.hp === 17, "Revoada na Atena: mínimo 1 depois da DEF: " + atena.hp);
+  ok(atena.hp === 14, "Revoada na Atena: 4 cheios ignorando DEF: " + atena.hp);
   T.resolveAbility(satiro, null);
   ok(atena.stunned > 0 && ares.stunned === 0, "Sátiro atordoa só as fêmeas");
 }

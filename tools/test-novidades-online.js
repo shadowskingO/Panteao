@@ -47,7 +47,7 @@ g.player.field=[peg,ally,null]; g.enemy.field=[inst("minotauro"),null,null];
 const hab=cmd("habilidade"); g.player.hand=[hab]; save();
 act("player",{type:"command",handUid:hab.uid,casterUid:peg.uid,targetUid:ally.uid});
 g=G();
-assert(g.enemy.gloria===14,"montaria: Glória tomou ATQ do Zeus (30->"+g.enemy.gloria+")");
+assert(g.enemy.gloria===20,"montaria: Glória tomou ATQ do Zeus (30->"+g.enemy.gloria+")");
 assert(!g.player.field.some(c=>c&&c.defId==="pegaso") && g.player.submundo.some(c=>c.defId==="pegaso"),"montaria: Pégaso destruído, no Submundo");
 assert(g.player.hand.length===0,"montaria: gastou só a carta de Habilidade");
 

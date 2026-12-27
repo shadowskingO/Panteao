@@ -33,8 +33,8 @@ var AFF = {
    Exceções automáticas: as passivas Filhos de Leto (Apolo + Ártemis,
    ver checkFilhosDeLeto) e Voo (Harpia e Pégaso atacam direto a Glória
    no ataque normal, ver canAttackGloria).
-   Dano de habilidade é reduzido pela DEF do alvo (mínimo 1), igual a um
-   ataque — a única exceção é o Devorar o Tempo do Cronos, que ignora a DEF.
+   Dano de habilidade ignora a DEF do alvo — a única exceção é o
+   Cérbero (tripleAttack), cujos 3 golpes respeitam a DEF.
    kinds: damageOne, damageAll, stunOne, stunAll, stunGender, petrify,
    healAll, draw, reviveSubmundo, stealChar, buffOneAtk, mutualAttack,
    auraDef, auraSea, auraHalve, tickHeal, tickDamageAll, destroyOne, wipeAll, stealFe,
@@ -51,13 +51,13 @@ var CHARACTERS = [
    ability:{name:"Peso do Céu", kind:"wipeAll", amount:0, desc:"Atlas solta o céu: destrói todas as cartas em campo, dos dois lados, incluindo ele mesmo."},
    flavor:"Condenado a sustentar a abóbada do céu nos ombros."},
   {id:"prometeu", name:"Prometeu", tier:"Titã", aff:"fogo", role:"atacante", gender:"m", cost:8, atk:13, def:8, hp:22, glyph:"Π", icon:"flame",
-   ability:{name:"Fogo Roubado", kind:"stealFe", amount:0, desc:"Rouba metade da Fé atual do inimigo para você. A sua Fé pode ultrapassar o limite ao fazer isso."},
+   ability:{name:"Fogo Roubado", kind:"stealFe", amount:0, desc:"Na próxima rodada, metade da Fé que o inimigo ganharia vai para você (pode passar do limite)."},
    flavor:"Roubou o fogo dos deuses e entregou aos humanos."},
   {id:"gaia", name:"Gaia", tier:"Titã", aff:"natureza", role:"tanque", gender:"f", cost:10, atk:9, def:11, hp:28, glyph:"Γ", icon:"leaf",
    ability:{name:"Mãe Terra", kind:"auraHalve", amount:0, desc:"Após ativada, enquanto Gaia estiver em campo, todo dano que os personagens do lado dela (incluindo ela) receberem é reduzido pela metade, arredondando para baixo, com mínimo de 1."},
    flavor:"A própria Terra, mãe dos titãs e dos deuses. Ninguém fere os filhos dela sem ela sentir."},
-  {id:"zeus", name:"Zeus", tier:"Deus", aff:"ceu", role:"atacante", gender:"m", cost:8, atk:16, def:4, hp:16, glyph:"Ζ", icon:"bolt",
-   ability:{name:"Raio Supremo", kind:"destroyOne", amount:0, desc:"Destrói qualquer carta de sua escolha em campo."},
+  {id:"zeus", name:"Zeus", tier:"Deus", aff:"ceu", role:"atacante", gender:"m", cost:8, atk:10, def:4, hp:16, glyph:"Ζ", icon:"bolt",
+   ability:{name:"Raio Supremo", kind:"destroyOne", amount:0, desc:"Destrói uma carta inimiga com o raio. Ao destruir, Zeus ganha +5 de ATQ."},
    flavor:"Rei do Olimpo, senhor dos raios e das tempestades."},
   {id:"poseidon", name:"Poseidon", tier:"Deus", aff:"mar", role:"equilibrado", gender:"m", cost:7, atk:14, def:6, hp:19, glyph:"Π", icon:"wave",
    ability:{name:"Maré Alta", kind:"auraSea", amount:3, desc:"Ao usar, Poseidon ativa o cenário Oceano. Enquanto ele estiver em campo, suas cartas do Mar ganham +3 de ATQ e +3 de DEF."},
@@ -69,7 +69,7 @@ var CHARACTERS = [
    ability:{name:"Estratégia Perfeita", kind:"auraDef", amount:3, desc:"Após ativada, enquanto Atena estiver em campo, todas as suas cartas ganham +3 de DEF."},
    flavor:"A guerra vencida pela cabeça, não só pela lança."},
   {id:"ares", name:"Ares", tier:"Deus", aff:"guerra", role:"atacante", gender:"m", cost:7, atk:13, def:3, hp:14, glyph:"Α", icon:"sword",
-   ability:{name:"Fúria da Guerra", kind:"mutualAttack", amount:0, desc:"Todas as cartas em campo, dos dois lados, se atacam simultaneamente: cada uma golpeia o inimigo à frente dela (ou o primeiro inimigo em campo)."},
+   ability:{name:"Fúria do Deus da Guerra", kind:"mutualAttack", amount:0, desc:"Todas as cartas em campo se atacam simultaneamente, ignorando a DEF. Enquanto Ares estiver em campo, suas cartas ganham +5 de ATQ."},
    flavor:"Onde Ares pisa, a batalha esquenta."},
   {id:"artemis", name:"Ártemis", tier:"Deus", aff:"natureza", role:"atacante", gender:"f", cost:6, atk:12, def:3, hp:13, glyph:"Α", icon:"leaf",
    ability:{name:"Luz da Lua", kind:"tickHeal", amount:5, desc:"Após ativada, enquanto Ártemis estiver em campo, no fim do seu turno todas as suas cartas curam 5 de vida."},
@@ -113,7 +113,7 @@ var CHARACTERS = [
    ability:{name:"Olhar Petrificante", kind:"petrify", amount:5, desc:"Atordoa um inimigo. Se ele tiver 5 ou menos de vida, vira pedra e é destruído."},
    flavor:"Não olhe nos olhos dela. Sério."},
   {id:"minotauro", name:"Minotauro", tier:"Monstro", aff:"guerra", role:"equilibrado", gender:"m", cost:5, atk:8, def:4, hp:14, glyph:"Μ", icon:"sword",
-   ability:{name:"Investida", kind:"damageOne", amount:5, desc:"Causa 5 de dano a um inimigo."},
+   ability:{name:"Investida", kind:"damageOne", amount:5, desc:"Causa 5 de dano a um inimigo, ignorando a DEF."},
    flavor:"Metade homem, metade touro, todo problema."},
   {id:"hidra", name:"Hidra", tier:"Monstro", aff:"mar", role:"tanque", gender:"f", cost:6, atk:7, def:6, hp:18, glyph:"Υ", icon:"wave",
    ability:{name:"Cabeças Novas", kind:"reviveArm", amount:0, desc:"Após ativada, quando derrotada, a Hidra volta no mesmo lugar com metade dos atributos (ATQ, DEF e vida). Ative de novo para ela voltar outra vez, cada vez menor, até um atributo chegar a zero."},
@@ -122,13 +122,13 @@ var CHARACTERS = [
    ability:{name:"Três Cabeças", kind:"tripleAttack", amount:3, desc:"Cérbero ataca 3 vezes o mesmo inimigo, uma mordida de cada cabeça."},
    flavor:"O cão de guarda do Submundo não dorme."},
   {id:"quimera", name:"Quimera", tier:"Monstro", aff:"fogo", role:"atacante", gender:"f", cost:6, atk:9, def:2, hp:12, glyph:"Χ", icon:"flame",
-   ability:{name:"Sopro de Fogo", kind:"damageAll", amount:3, desc:"Causa 3 de dano a todos os inimigos."},
+   ability:{name:"Sopro de Fogo", kind:"damageAll", amount:3, desc:"Causa 3 de dano a todos os inimigos, ignorando a DEF."},
    flavor:"Leão, cabra e serpente num corpo só."},
   {id:"esfinge", name:"Esfinge", tier:"Monstro", aff:"natureza", role:"tanque", gender:"f", cost:4, atk:6, def:4, hp:13, glyph:"Σ", icon:"eye",
    ability:{name:"Enigma", kind:"draw", amount:2, desc:"Compre 2 cartas."},
    flavor:"Decifra-me ou devoro-te."},
   {id:"ciclope", name:"Ciclope", tier:"Monstro", aff:"fogo", role:"atacante", gender:"m", cost:5, atk:9, def:3, hp:13, glyph:"Κ", icon:"flame",
-   ability:{name:"Pedrada", kind:"damageOne", amount:6, desc:"Causa 6 de dano a um inimigo."},
+   ability:{name:"Pedrada", kind:"damageOne", amount:6, desc:"Causa 6 de dano a um inimigo, ignorando a DEF."},
    flavor:"Um olho só, mas a mira com pedra é ótima."},
   {id:"pegaso", name:"Pégaso", tier:"Monstro", aff:"ceu", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:9, glyph:"Π", icon:"bolt", fly:true,
    ability:{name:"Montaria Alada", kind:"mountAlly", amount:0, desc:"Aliado bate na Glória pelo ATQ dele; Pégaso destruído."},
@@ -138,7 +138,7 @@ var CHARACTERS = [
    ability:{name:"Sacrifício Sábio", kind:"sacrificeArm", amount:0, desc:"Após ativada, Quíron se sacrifica para salvar qualquer carta sua que seria destruída: ele cai no lugar dela, e ela sobrevive."},
    flavor:"O centauro sábio que treinou os maiores heróis."},
   {id:"tritao", name:"Tritão", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"m", cost:4, atk:7, def:3, hp:12, glyph:"Τ", icon:"wave",
-   ability:{name:"Concha do Mar", kind:"damageAll", amount:2, desc:"Causa 2 de dano a todos os inimigos."},
+   ability:{name:"Concha do Mar", kind:"damageAll", amount:2, desc:"Causa 2 de dano a todos os inimigos, ignorando a DEF."},
    flavor:"Filho de Poseidon, arauto das marés."},
   {id:"sereia", name:"Sereia", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:3, atk:4, def:2, hp:9, glyph:"Σ", icon:"wave",
    ability:{name:"Canto Fatal", kind:"stunGender", amount:0, gender:"m", desc:"Atordoa todos os inimigos machos por uma rodada."},
@@ -150,7 +150,7 @@ var CHARACTERS = [
   {id:"satiro", name:"Sátiro Selvagem", tier:"Monstro", aff:"natureza", role:"atacante", gender:"m", cost:3, atk:5, def:2, hp:10, glyph:"Σ", icon:"leaf",
    ability:{name:"Dança Louca", kind:"stunGender", amount:0, gender:"f", desc:"Atordoa todas as inimigas fêmeas por uma rodada."}, flavor:"Meio homem, meio bode, todo bagunça."},
   {id:"harpia", name:"Harpia", tier:"Monstro", aff:"ceu", role:"atacante", gender:"f", cost:4, atk:7, def:2, hp:11, glyph:"Α", icon:"bolt", fly:true,
-   ability:{name:"Revoada em Bando", kind:"flockAttack", amount:4, desc:"3 ataques de 4 de dano, alvo a alvo."},
+   ability:{name:"Revoada em Bando", kind:"flockAttack", amount:4, desc:"3 ataques de 4 de dano, alvo a alvo, ignorando a DEF."},
    passive:{name:"Voo", desc:"Pode atacar direto a Glória."}, flavor:"Garras, asas e um apetite terrível."},
   {id:"cila", name:"Cila", tier:"Monstro", aff:"mar", role:"equilibrado", gender:"f", cost:6, atk:9, def:4, hp:15, glyph:"Σ", icon:"wave",
    ability:{name:"Entre Cila e Caríbdis", kind:"deathDragArm", amount:0, desc:"Após ativada, ao ser derrotada, a carta que a derrotou é engolida junto por Caríbdis e também é destruída."}, flavor:"Seis cabeças, doze patas, nenhum barco seguro."}
@@ -175,12 +175,16 @@ var COMMANDS = [
    desc:"Um personagem seu fica de guarda: ao ser atacado, revida uma única vez com 4 de dano e sai de guarda."},
   {id:"cura", name:"Cura dos Deuses", cost:2, kind:"heal", amount:6, icon:"heart", count:1,
    desc:"Um personagem seu cura 6 de vida."},
-  {id:"inspirar", name:"Inspirar Tropas", cost:2, kind:"inspire", amount:1, icon:"spark", count:1,
+  {id:"inspirar", name:"Inspirar Tropas", cost:3, kind:"inspire", amount:1, icon:"spark", count:1,
    desc:"Todos os seus personagens ganham +1 de ATQ permanente e você compra 1 carta."},
   {id:"ressurreicao", name:"Ressurreição", cost:5, kind:"reviveMonster", icon:"moon", count:2,
    desc:"Traz um personagem do seu Submundo ao campo, com a vida cheia. Pode entrar por cima de uma carta sua em campo: ela vai para o Submundo no lugar. Custa só os 5 de Fé desta carta."},
   {id:"dissipar", name:"Dissipar o Campo", cost:1, kind:"clearScenario", icon:"spark", count:2,
-   desc:"Retira o cenário ativo do campo. Sem cenário ativo, não pode ser usada."}
+   desc:"Retira o cenário ativo do campo. Sem cenário ativo, não pode ser usada."},
+  {id:"bencao", name:"Bênção do Olimpo", cost:5, kind:"recoverActions", icon:"spark", count:2,
+   desc:"Traz até 2 cartas de ação já usadas do seu Submundo de volta para a sua mão."},
+  {id:"protecao", name:"Proteção do Olimpo", cost:3, kind:"gloriaShield", icon:"shield", count:2,
+   desc:"Arma um escudo na sua Glória: o próximo dano direto nela é impedido e o escudo some."}
 ];
 var SCENARIOS = [
   {id:"oceano", name:"Oceano", aff:"mar", cost:2, glyph:"Ω",
@@ -278,7 +282,8 @@ function auraCount(inst, kind){
 function effAtk(inst){
   var sea = defOf(inst).aff === "mar" ? 3 * auraCount(inst, "auraSea") : 0;
   var hades = inst.defId === "hades" ? (inst.hadesCount || 0) : 0;
-  return baseStat(inst, "atk") + inst.atkBonus + (isBuffed(inst) ? 3 : 0) + sea + hades;
+  return baseStat(inst, "atk") + inst.atkBonus + (isBuffed(inst) ? 3 : 0) + sea + hades +
+    5 * auraCount(inst, "mutualAttack"); /* Fúria do Deus da Guerra */
 }
 function effDef(inst){
   var sea = defOf(inst).aff === "mar" ? 3 * auraCount(inst, "auraSea") : 0;
@@ -646,6 +651,7 @@ function playerBarHTML(side){
   if(G.mode === "duel"){
     var pct = Math.max(0, Math.round(p.gloria / p.maxGloria * 100));
     gloriaHTML = '<span class="gloria" id="gloria-' + side + '" style="position:relative">' + ICONS.heart + p.gloria +
+      (p.gloriaShield ? ' <span title="Proteção do Olimpo armada: o próximo dano direto na Glória é impedido" style="color:#ffd97a">' + ICONS.shield + '</span>' : '') +
       ' <span style="font-size:.8rem;letter-spacing:.08em">GLÓRIA</span></span>' +
       '<span class="gloria-bar"><span class="gloria-fill" style="display:block;width:' + pct + '%"></span></span>';
   }
@@ -763,10 +769,15 @@ function submundoHTML(){
        qualquer personagem dele. */
     var pickingHades = !!(G.pending && G.pending.type === "ability-submundo");
     var pickingRess = side === "player" && G.pending && G.pending.type === "command-submundo";
+    var pickingBencao = side === "player" && G.pending && G.pending.type === "bencao-pick";
     var inner = cards.length ? '<div class="submundo-cards">' + cards.map(function(inst){
       var d = defOf(inst);
-      var picking = pickingHades || pickingRess;
-      return '<button type="button" class="sub-mini' + (picking ? " pickable" : "") + '"' +
+      var picking = pickingHades || pickingRess ||
+        (pickingBencao && d.type === "comando");
+      var pickedB = pickingBencao && (G.pending.picks || []).indexOf(inst.uid) >= 0;
+      return '<button type="button" class="sub-mini' + (picking ? " pickable" : "") +
+        (pickedB ? " selected" : "") + '"' +
+        (pickedB ? ' style="outline:3px solid #ffd97a"' : '') +
         ' data-action="' + (picking ? "submundo-pick" : "submundo-card") + '" data-def="' + d.id +
         '" data-uid="' + inst.uid + '" data-side="' + side + '" aria-label="' + esc(d.name) + ' no Submundo' +
         (picking ? ". Toque para trazer de volta ao campo" : ". Toque para ver a carta") + '">' +
@@ -778,7 +789,10 @@ function submundoHTML(){
       '<span class="submundo-count" title="' + cards.length + (cards.length === 1 ? " carta" : " cartas") + ' no Submundo">' + cards.length + '</span></div>' +
       '<p class="submundo-sub">' + (pickingHades
         ? "Hades pode trazer desta pilha também: toque numa carta para ela voltar ao seu campo, com a vida cheia."
-        : pickingRess
+        : pickingBencao
+          ? "Bênção do Olimpo: toque em até 2 cartas de ação já usadas para trazer de volta à sua mão (" +
+            (G.pending.picks || []).length + "/2 escolhidas) e confirme. Cancelar não gasta nada."
+          : pickingRess
           ? (fieldChars("player").length >= 3
             ? "Ressurreição: toque em qualquer carta sua para ela voltar com a vida cheia por cima de uma carta do seu campo — depois você escolhe qual sai para o Submundo. Só custa os 5 de Fé da Ressurreição."
             : "Ressurreição: toque em qualquer carta sua para ela voltar ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição. Com espaço livre, entra direto ou trocando com uma carta sua em campo.")
@@ -791,8 +805,16 @@ function submundoHTML(){
   /* Escolhendo monstro da Ressurreição, o seu Submundo vem primeiro —
      no celular as pilhas empilham e o alvo não pode ficar abaixo da dobra */
   var pickingRess = !!(G.pending && G.pending.type === "command-submundo");
-  return '<div class="submundo-strip">' +
-    (pickingRess ? ownPile + rivalPile : rivalPile + ownPile) +
+  var pickingBencao = !!(G.pending && G.pending.type === "bencao-pick");
+  var bencaoBar = pickingBencao
+    ? '<div style="display:flex;gap:8px;justify-content:center;padding:10px">' +
+      '<button class="btn" data-action="bencao-confirm"' +
+      ((G.pending.picks || []).length ? "" : " disabled") +
+      '>Trazer ' + (G.pending.picks || []).length + ' carta(s) para a mão (5 Fé)</button>' +
+      '<button class="btn secondary" data-action="cancel">Cancelar</button></div>'
+    : "";
+  return bencaoBar + '<div class="submundo-strip">' +
+    (pickingRess || pickingBencao ? ownPile + rivalPile : rivalPile + ownPile) +
     '</div>';
 }
 function handHTML(){
@@ -919,6 +941,8 @@ function actionBarHTML(){
     if(d.type === "comando" && d.kind === "inspire"){ hasPrimary = true; btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "reviveMonster"){ hasPrimary = true; btns += '<button class="btn" data-action="play-ressurreicao">Usar Ressurreição (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "clearScenario"){ hasPrimary = true; btns += '<button class="btn" data-action="play-dissipar">Dissipar cenário (' + d.cost + ' Fé)</button>'; }
+    if(d.type === "comando" && d.kind === "recoverActions"){ hasPrimary = true; btns += '<button class="btn" data-action="play-bencao">Usar Bênção do Olimpo (' + d.cost + ' Fé)</button>'; }
+    if(d.type === "comando" && d.kind === "gloriaShield"){ hasPrimary = true; btns += '<button class="btn" data-action="play-protecao">Armar Proteção do Olimpo (' + d.cost + ' Fé)</button>'; }
     if(!G.swapped) btns += '<button class="btn secondary" data-action="swap-card">Trocar esta carta</button>';
     btns += '<button class="btn secondary" data-action="cancel">Cancelar</button>';
   }
