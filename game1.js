@@ -60,10 +60,10 @@ var CHARACTERS = [
    ability:{name:"Raio Supremo", kind:"destroyOne", amount:0, desc:"Destrói qualquer carta de sua escolha em campo."},
    flavor:"Rei do Olimpo, senhor dos raios e das tempestades."},
   {id:"poseidon", name:"Poseidon", tier:"Deus", aff:"mar", role:"equilibrado", gender:"m", cost:7, atk:14, def:6, hp:19, glyph:"Π", icon:"wave",
-   ability:{name:"Maré Alta", kind:"auraSea", amount:3, desc:"Após ativada, enquanto Poseidon estiver em campo, todas as suas cartas do tipo Mar (incluindo ele) ganham +3 de ATQ e +3 de DEF."},
+   ability:{name:"Maré Alta", kind:"auraSea", amount:3, desc:"Ao usar, Poseidon ativa o cenário Oceano. Enquanto ele estiver em campo, suas cartas do Mar ganham +3 de ATQ e +3 de DEF."},
    flavor:"No Oceano, seu poder cresce com as marés."},
   {id:"hades", name:"Hades", tier:"Deus", aff:"submundo", role:"tanque", gender:"m", cost:7, atk:14, def:7, hp:21, glyph:"Α", icon:"moon",
-   ability:{name:"Senhor do Submundo", kind:"reviveSubmundo", amount:0, desc:"Traz uma carta de volta de qualquer Submundo — o seu ou o do oponente — para o seu campo, com a vida cheia. Precisa de um espaço livre no seu campo."},
+   ability:{name:"Portões do Tártaro", kind:"reviveSubmundo", amount:0, desc:"Traz um monstro de qualquer Submundo ao seu campo, com a vida cheia. Ao trazer, Hades ganha +1 de ATQ e −1 de vida por carta já trazida do Submundo na partida."},
    flavor:"Todos os caminhos dos mortais terminam no reino dele."},
   {id:"atena", name:"Atena", tier:"Deus", aff:"guerra", role:"tanque", gender:"f", cost:6, atk:8, def:7, hp:18, glyph:"Α", icon:"shield",
    ability:{name:"Estratégia Perfeita", kind:"auraDef", amount:3, desc:"Após ativada, enquanto Atena estiver em campo, todas as suas cartas ganham +3 de DEF."},
@@ -251,6 +251,10 @@ function makeCard(defId){
     inst.reviveReady = false; inst.deathDefReady = false; inst.deathDragReady = false;
     inst.scalingReady = false; inst.scalingCount = 0;
     inst.auraOn = false; inst.tickOn = false;
+    /* Hades: hadesCount é o buff já aplicado (pontos da partida
+       convertidos ao usar a habilidade); persiste fora de campo e
+       não zera no resetCharState */
+    inst.hadesCount = 0;
     inst.halvings = 0; inst.destroyed = false; inst.lastAttacker = null;
     inst.monsterTurns = 0; inst.abilityUsedBattle = false;
   }
@@ -273,13 +277,17 @@ function auraCount(inst, kind){
 }
 function effAtk(inst){
   var sea = defOf(inst).aff === "mar" ? 3 * auraCount(inst, "auraSea") : 0;
-  return baseStat(inst, "atk") + inst.atkBonus + (isBuffed(inst) ? 3 : 0) + sea;
+  var hades = inst.defId === "hades" ? (inst.hadesCount || 0) : 0;
+  return baseStat(inst, "atk") + inst.atkBonus + (isBuffed(inst) ? 3 : 0) + sea + hades;
 }
 function effDef(inst){
   var sea = defOf(inst).aff === "mar" ? 3 * auraCount(inst, "auraSea") : 0;
   return baseStat(inst, "def") + inst.defBonus + 3 * auraCount(inst, "auraDef") + sea;
 }
-function effMaxHp(inst){ return baseStat(inst, "hp") + inst.hpBonus + (isBuffed(inst) ? 3 : 0); }
+function effMaxHp(inst){
+  var hades = inst.defId === "hades" ? (inst.hadesCount || 0) : 0;
+  return baseStat(inst, "hp") + inst.hpBonus + (isBuffed(inst) ? 3 : 0) - hades;
+}
 function resetCharState(inst){
   /* volta do Submundo / nova batalha: limpa bônus e prontidões */
   inst.atkBonus = 0; inst.defBonus = 0; inst.hpBonus = 0;
@@ -302,6 +310,7 @@ function armedLabels(inst){
   if(inst.deathDefReady) out.push("Pele pronta (+5 DEF ao cair)");
   if(inst.deathDragReady) out.push("Caríbdis à espera");
   if(inst.scalingReady) out.push("Força Bruta: +" + inst.scalingCount + " ATQ");
+  if(inst.defId === "hades" && inst.hadesCount) out.push("Portões do Tártaro: +" + inst.hadesCount + " ATQ / −" + inst.hadesCount + " vida");
   if(inst.halvings) out.push("Cabeças cortadas ×" + inst.halvings);
   return out;
 }
@@ -660,10 +669,8 @@ function fieldHTML(side){
   for(var i = 0; i < 3; i++){
     var inst = p.field[i];
     if(!inst){
-      /* espaço livre só convida a invocar se a Fé cobre o custo;
-         sem Fé, o caminho é a troca livre tocando numa carta sua
-         em campo (ou "Trocar esta carta") — nunca um clique que
-         só responde "Fé insuficiente" */
+      /* espaço livre só convida a invocar se a Fé cobre o custo —
+         nunca um clique que só responde "Fé insuficiente" */
       var summonable = side === "player" && G.selectedHand !== null &&
         defOf(G.player.hand[G.selectedHand]).type === "personagem" &&
         defOf(G.player.hand[G.selectedHand]).cost <= G.player.fe &&
@@ -794,10 +801,7 @@ function handHTML(){
     return cardHTML(entry.inst, {
       button: true, action: "hand-card", handIdx: entry.idx,
       selected: G.selectedHand === entry.idx,
-      /* personagem caro não apaga se dá pra trocar por uma carta em campo:
-         a troca é livre e não bloqueia por Fé */
-      unaffordable: defOf(entry.inst).cost > p.fe &&
-        !(defOf(entry.inst).type === "personagem" && fieldChars("player").length > 0)
+      unaffordable: defOf(entry.inst).cost > p.fe
     });
   }
   /* Campanha: a mão só tem comandos e cenários, continua numa grade só. */
@@ -903,16 +907,13 @@ function actionBarHTML(){
   if(G.pending && G.pending.type === "sacrifice" && G.turn === "player" && !G.busy && !G.over){
     var sacD = defOf(G.player.hand[G.pending.handIdx]);
     var victimD = defOf(G.player.field[G.pending.slot]);
-    var sacPaid = Math.min(sacD.cost, G.player.fe);
     hasPrimary = true; btns += '<button class="btn" data-action="sacrifice-confirm">Sacrificar ' + esc(victimD.name) +
-      ' e invocar ' + esc(sacD.name) + ' (' + sacPaid + ' Fé' +
-      (sacPaid < sacD.cost ? ', troca livre' : '') + ')</button>';
+      ' e invocar ' + esc(sacD.name) + ' (' + sacD.cost + ' Fé)</button>';
   }
   if(sel && !G.pending && G.turn === "player" && !G.busy && !G.over){
     var d = defOf(sel);
     /* sem Fé pro custo, nada de botão Invocar que só bloqueia:
-       sobra "Trocar esta carta" e tocar numa carta sua em campo
-       para a troca livre (a dica já explica) */
+       sobra "Trocar esta carta" */
     if(d.type === "personagem" && fieldChars("player").length < 3 && d.cost <= G.player.fe){ hasPrimary = true; btns += '<button class="btn" data-action="summon-auto">Invocar ' + esc(d.name) + ' (' + d.cost + ' Fé)</button>'; }
     if(d.type === "cenario"){ hasPrimary = true; btns += '<button class="btn" data-action="play-scenario">Ativar cenário (' + d.cost + ' Fé)</button>'; }
     if(d.type === "comando" && d.kind === "inspire"){ hasPrimary = true; btns += '<button class="btn" data-action="play-inspire">Usar comando (' + d.cost + ' Fé)</button>'; }

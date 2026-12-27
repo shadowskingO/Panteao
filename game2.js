@@ -1136,7 +1136,7 @@ function startDuel(){
     mode:"duel", turn:"player", round:1, busy:false, over:false, swapped:false, enemyFirstTurn:true,
     player:newSide(decks.player), enemy:newSide(decks.enemy),
     enemyName:"Panteão Rival", enemySub:"Controlado pela máquina",
-    scenario:null, selectedHand:null, pending:null, log:[], bossTurns:0,
+    scenario:null, selectedHand:null, pending:null, log:[], bossTurns:0, submundoPoints:0,
     hint:"Seu turno! Invoque um personagem barato para começar — ou um cenário, se já tiver quem combine com ele."
   };
   chronicleSeen = 0;
@@ -1483,6 +1483,14 @@ function summon(side, handIdx, slot){
   render();
   spawnFloat(inst.uid, d.tier === "Titã" ? "TITÃ!" : d.tier === "Deus" ? "DEUS!" : "Entrou!", "info");
 }
+/* Pontos do Submundo: cada carta trazida do Submundo na partida
+   (qualquer lado, qualquer efeito) acumula 1 ponto desde o começo.
+   Os pontos só viram buff do Hades (+1 ATQ / −1 vida por ponto)
+   quando ele usa a habilidade trazendo um monstro de volta — ver
+   resolveAbility. Antes disso, nenhum buff é aplicado. */
+function submundoPoint(){
+  if(G) G.submundoPoints = (G.submundoPoints || 0) + 1;
+}
 /* Traz uma carta de um Submundo (fromSide) para o campo de `side`,
    com a vida cheia. Usado por Hades (qualquer lado, qualquer carta)
    e pela Ressurreição (qualquer personagem do próprio lado, só os 5 de Fé dela).
@@ -1515,6 +1523,7 @@ function reviveFromSubmundo(side, fromSide, inst, slot){
   inst.hp = effMaxHp(inst);
   checkFilhosDeLeto(side, wasTogether);
   render(); spawnFloat(inst.uid, "Voltou!", "heal");
+  submundoPoint();
   return true;
 }
 /* Ressurreição: qualquer personagem do próprio Submundo (deus, titã,
@@ -1523,20 +1532,19 @@ function reviveFromSubmundo(side, fromSide, inst, slot){
 function ownSubmundoChars(side){
   return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "personagem"; });
 }
-/* Sacrificar para substituir (troca livre): a carta do campo vai para
-   o Submundo (sem disparar habilidades de queda) e a nova entra no
-   mesmo lugar. A troca NUNCA bloqueia por Fé: paga só a Fé que tiver,
-   até o custo da carta nova — com Fé de sobra paga o custo inteiro,
-   com Fé curta paga o que tem e a troca acontece do mesmo jeito.
-   (Antes bloqueava com "Fé insuficiente" quando custo > Fé, tanto no
-   toque na carta em campo quanto aqui.) */
+/* Sacrificar para substituir: a carta do campo vai para o Submundo
+   (sem disparar habilidades de queda) e a nova entra no mesmo lugar.
+   O sacrifício é grátis, mas a carta nova exige a Fé suficiente e
+   paga o custo normal — sem Fé, não invoca em cima do sacrifício
+   (bug relatado pelo Mateus em 26/12/2026). */
 function sacrificeSummon(side, handIdx, slot){
   var p = G[side];
   var inst = p.hand[handIdx];
   var victim = p.field[slot];
   if(!inst || !victim || defOf(inst).type !== "personagem") return false;
   var d = defOf(inst);
-  var paid = Math.min(d.cost, p.fe);
+  if(d.cost > p.fe) return false;
+  var paid = d.cost;
   var wasTogether = twinsTogether(side);
   p.fe -= paid;
   p.hand.splice(handIdx, 1);
@@ -1548,9 +1556,7 @@ function sacrificeSummon(side, handIdx, slot){
   inst.hp = effMaxHp(inst);
   logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" +
     esc(defOf(victim).name) + "</b> (foi para o Submundo) para invocar <b>" + esc(d.name) +
-    "</b> no lugar" + (paid < d.cost
-      ? " — troca livre: pagou só os " + paid + " de Fé que tinha (a carta custa " + d.cost + ")."
-      : ", pagando só os " + paid + " de Fé da carta nova."));
+    "</b> no lugar, pagando os " + paid + " de Fé da carta nova.");
   checkFilhosDeLeto(side, wasTogether);
   sfxCard(true);
   render();

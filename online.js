@@ -735,16 +735,20 @@ document.addEventListener("click", function(ev){
     }
     /* sacrificando: personagem escolhido na mão + toque numa carta
        sua em campo arma a troca; confirma no botão da barra de ação.
-       Troca livre: Fé curta não bloqueia, paga só min(custo, Fé). */
+       O sacrifício é grátis, mas a carta nova exige a Fé suficiente. */
     if(side === "player" && G.selectedHand !== null && !G.pending &&
        defOf(G.player.hand[G.selectedHand]).type === "personagem"){
       var newD = defOf(G.player.hand[G.selectedHand]);
-      var sacPaid = Math.min(newD.cost, G.player.fe);
+      if(newD.cost > G.player.fe){
+        hint("Fé insuficiente para invocar <b>" + esc(newD.name) + "</b> (" + newD.cost +
+          " Fé, você tem " + G.player.fe + ") — nem sacrificando. O sacrifício só libera o espaço.");
+        render();
+        return;
+      }
       G.pending = {type: "sacrifice", handIdx: G.selectedHand, slot: slot};
       G.selectedHand = null;
       hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> (vai para o seu Submundo) para invocar <b>" +
-        esc(newD.name) + "</b> no lugar dela, pagando só " + sacPaid + " de Fé" +
-        (sacPaid < newD.cost ? " (troca livre: a carta custa " + newD.cost + ", mas a troca não bloqueia por Fé)" : " da carta nova") +
+        esc(newD.name) + "</b> no lugar dela, pagando " + newD.cost + " de Fé da carta nova" +
         "? Confirme no botão abaixo ou cancele.");
       render();
       return;
@@ -804,7 +808,7 @@ document.addEventListener("click", function(ev){
             render();
           } else if(abKind === "reviveSubmundo"){
             G.pending = {type: "ability-submundo", caster: inst, handUid: handUid, cmdId: cmd.id};
-            hint("<b>Senhor do Submundo</b>: escolha uma carta de <b>qualquer Submundo</b> — o seu ou o do oponente — para trazer ela de volta ao seu campo.");
+            hint("<b>Portões do Tártaro</b>: escolha uma carta de <b>qualquer Submundo</b> — o seu ou o do oponente — para trazer ela de volta ao seu campo.");
             render();
             document.getElementById("overlay-submundo").classList.add("open");
           } else {

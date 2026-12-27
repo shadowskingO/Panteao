@@ -1,6 +1,6 @@
 /* Teste da sincronização de 22/12/2026 (base -> Vercel/GitHub):
    36 personagens divididos 18/18 em toda partida (baralhos de 50,
-   2 titãs por lado), troca livre pagando min(custo, Fé), sacrifício
+   2 titãs por lado), sacrificar e invocar exigindo a Fé da carta nova, sacrifício
    grátis sem substituir, habilidade de dano sem defensor na Glória
    (destruição direta sem alvo não vira dano), voo do Pégaso/Harpia
    e Revoada em Bando com alvo escolhido um a um — tudo também no
@@ -124,7 +124,7 @@ function serverGame(setup){
 const inst = id => T.makeCard(id);
 const cmd = id => T.makeCard(id);
 
-/* 2) troca livre: Fé curta não bloqueia, paga min(custo, Fé) */
+/* 2) sacrificar e invocar em cima exige a Fé da carta nova (26/12) */
 {
   const victim = inst("sereia"), newcomer = inst("zeus"); /* custo 8 */
   const S = serverGame(g => {
@@ -132,10 +132,10 @@ const cmd = id => T.makeCard(id);
     g.player.field = [victim, null, null];
     g.player.hand = [newcomer];
   });
-  const g = S.act("player", { type: "sacrificeSummon", handUid: newcomer.uid, slot: 0 });
-  ok(g.player.field[0] && g.player.field[0].defId === "zeus", "troca livre entrou com Fé curta");
-  ok(g.player.fe === 0, "pagou só os 2 de Fé que tinha (min(8, 2))");
-  ok(g.player.submundo.some(c => c.defId === "sereia"), "vítima foi para o Submundo");
+  const r = S.actFails("player", { type: "sacrificeSummon", handUid: newcomer.uid, slot: 0 });
+  ok(r.threw, "Fé curta bloqueia sacrificar e invocar");
+  ok(r.g.player.field[0] && r.g.player.field[0].defId === "sereia", "vítima continua em campo");
+  ok(r.g.player.fe === 2 && r.g.player.hand.length === 1, "nada gasto na recusa");
 }
 {
   const victim = inst("sereia"), newcomer = inst("zeus");

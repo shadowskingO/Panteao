@@ -5,7 +5,7 @@ import os, base64, json, subprocess, hashlib, sys, time
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 TEAM = "team_61rc1G0IlVNs0JVmPlNdEXZ6"
 PROJECT = "prj_2lX0BEApSN8Fn4s3b9FmHQDl5qlB"
-SKIP = {"lib/engine.js", "assets/tema-sem-cenario.mp3",
+SKIP = {"lib/engine.js", "game3.js", "assets/tema-sem-cenario.mp3",
         "assets/camada-floresta.mp3", "assets/camada-oceano.mp3",
         "assets/camada-etna.mp3", "assets/camada-tempestade.mp3",
         "assets/camada-batalha.mp3", "assets/dano-carta.mp3",

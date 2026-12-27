@@ -136,6 +136,20 @@ function resolveAbility(caster, target){
           (fromSide === side ? "do próprio Submundo" : "do <b>Submundo rival</b>") +
           " para o campo, com a vida cheia!",
           side === "player" ? "good" : "bad");
+        /* Portões do Tártaro: os pontos acumulados na partida (incl.
+           a carta que ele acabou de trazer) viram buff agora:
+           +1 ATQ e −1 vida por ponto. Pontos novos só entram no
+           próximo uso da habilidade. */
+        var pts = G.submundoPoints || 0;
+        if(pts > (caster.hadesCount || 0)){
+          var delta = pts - (caster.hadesCount || 0);
+          caster.hadesCount = pts;
+          caster.hp = Math.min(caster.hp - delta, effMaxHp(caster));
+          logMsg("Os <b>Portões do Tártaro</b> se abriram: <b>Hades</b> ganhou +" + pts +
+            " de ATQ e −" + pts + " de vida pelos retornos do Submundo nesta partida.");
+          render(); spawnFloat(caster.uid, "+" + pts + " ATQ / −" + pts + " vida", "info");
+          checkDeaths();
+        }
         render();
       }
       break;
@@ -187,13 +201,20 @@ function resolveAbility(caster, target){
       render();
       fieldChars(side).forEach(function(t){ spawnFloat(t.uid, "Mãe Terra ÷2", "info"); });
       break;
-    case "auraSea":
+    case "auraSea": {
       caster.auraOn = true;
-      logMsg("A maré subiu: todas as cartas do <b>Mar</b> aliadas ganham +3 de ATQ e +3 de DEF enquanto Poseidon estiver em campo.");
+      /* Maré Alta também ativa o cenário do mar (Oceano), substituindo
+         o ativo, sem custo extra — só ao usar a habilidade */
+      if(!G.scenario || G.scenario.defId !== "oceano"){
+        if(G.scenario) G[side].discard.push(G.scenario);
+        applyScenario(makeCard("oceano"), side);
+      }
+      logMsg("A maré subiu: <b>Poseidon</b> ativou o cenário <b>Oceano</b> e todas as cartas do <b>Mar</b> aliadas ganham +3 de ATQ e +3 de DEF enquanto ele estiver em campo.");
       render();
       fieldChars(side).filter(function(t){ return defOf(t).aff === "mar"; })
         .forEach(function(t){ spawnFloat(t.uid, "+3/+3", "info"); });
       break;
+    }
     case "tickHeal":
       caster.tickOn = true;
       logMsg("<b>" + esc(ab.name) + "</b> ativada: no fim de cada turno aliado, todas as cartas aliadas curam " + ab.amount + " de vida enquanto " + esc(d.name) + " estiver em campo.");
@@ -492,10 +513,7 @@ function onHandCard(idx){
   G.selectedHand = idx;
   var d = defOf(inst);
   if(d.cost > G.player.fe){
-    hint("<b>" + esc(d.name) + "</b> custa " + d.cost + " de Fé e você tem " + G.player.fe + ". Sua Fé máxima sobe a cada turno — ou troque esta carta." +
-      (d.type === "personagem" && fieldChars("player").length
-        ? " Ou toque numa carta sua em campo para <b>trocar por ela agora</b>: a troca é livre e não bloqueia por Fé (paga só os " + G.player.fe + " que você tem)."
-        : ""));
+    hint("<b>" + esc(d.name) + "</b> custa " + d.cost + " de Fé e você tem " + G.player.fe + ". Sua Fé máxima sobe a cada turno — ou troque esta carta.");
   } else if(d.type === "personagem"){
     hint(fieldChars("player").length >= 3
       ? "Seu campo está cheio. Para invocar <b>" + esc(d.name) + "</b> (" + d.cost + " Fé), clique numa carta sua em campo para <b>sacrificar ela</b> e colocar " + esc(d.name) + " no lugar — o sacrifício é grátis, paga só o custo da carta nova."
@@ -639,13 +657,18 @@ function onFieldCard(side, slot){
   if(side === "player" && G.selectedHand !== null && !G.pending &&
      defOf(G.player.hand[G.selectedHand]).type === "personagem"){
     var newD = defOf(G.player.hand[G.selectedHand]);
-    /* troca livre: Fé curta não bloqueia — paga só o que tiver */
-    var sacPaid2 = Math.min(newD.cost, G.player.fe);
+    /* o sacrifício é grátis, mas invocar em cima dele exige a Fé
+       suficiente da carta nova */
+    if(newD.cost > G.player.fe){
+      hint("Fé insuficiente para invocar <b>" + esc(newD.name) + "</b> (" + newD.cost +
+        " Fé, você tem " + G.player.fe + ") — nem sacrificando. O sacrifício só libera o espaço.");
+      render();
+      return;
+    }
     G.pending = {type: "sacrifice", handIdx: G.selectedHand, slot: slot};
     G.selectedHand = null;
     hint("Sacrificar <b>" + esc(defOf(inst).name) + "</b> (vai para o seu Submundo) para invocar <b>" +
-      esc(newD.name) + "</b> no lugar dela, pagando só " + sacPaid2 + " de Fé" +
-      (sacPaid2 < newD.cost ? " (troca livre: a carta custa " + newD.cost + ", mas a troca não bloqueia por Fé)" : " da carta nova") +
+      esc(newD.name) + "</b> no lugar dela, pagando " + newD.cost + " de Fé da carta nova" +
       "? Confirme no botão abaixo ou cancele.");
     render();
     return;
@@ -707,7 +730,7 @@ function onFieldCard(side, slot){
         render();
       } else if(abKind === "reviveSubmundo"){
         G.pending = {type:"ability-submundo", caster:inst, handIdx:handIdx, cmdId:cmd.id};
-        hint("<b>Senhor do Submundo</b>: escolha uma carta de <b>qualquer Submundo</b> — o seu ou o do oponente — para trazer ela de volta ao seu campo. Se fechar o painel, abra de novo pelo botão <b>Submundo</b> no topo do tabuleiro.");
+        hint("<b>Portões do Tártaro</b>: escolha uma carta de <b>qualquer Submundo</b> — o seu ou o do oponente — para trazer ela de volta ao seu campo. Se fechar o painel, abra de novo pelo botão <b>Submundo</b> no topo do tabuleiro.");
         render();
         $("#overlay-submundo").classList.add("open");
       } else {
@@ -922,7 +945,7 @@ function doSacrificeConfirm(){
   if(sacrificeSummon("player", pend.handIdx, pend.slot)){
     hint(defaultHint());
   } else {
-    hint("Não deu para sacrificar e invocar agora. Tente de novo.");
+    hint("Não deu para sacrificar e invocar agora — a carta nova exige a Fé suficiente dela.");
   }
   render();
 }
@@ -1034,7 +1057,7 @@ function aiHandIdx(fn){
    carta bem mais forte de um Submundo, ou Afrodite encantando um
    personagem bem mais forte do jogador, sacrificando o aliado mais
    fraco (nunca o próprio conjurador). Fora isso ela não sacrifica à
-   toa — para trocar por carta da mão já existe a troca livre. */
+   toa. */
 function aiFreeSacrificeForAbility(){
   if(fieldChars("enemy").length < 3) return false;
   var abIdx = aiHandIdx(function(d){ return d.kind === "ability" && d.cost <= G.enemy.fe; });
@@ -1492,7 +1515,7 @@ function startCampaignBattle(node){
       deck:deck, hand:[], field:partyField, discard:[], submundo:[]},
     enemy:{gloria:0, maxGloria:0, fe:0, maxFe:0, deck:[], hand:[], field:enemyField, discard:[], submundo:[]},
     enemyName: node.name, enemySub: node.kind === "boss" ? "Chefão final" : "Monstros da sala",
-    scenario:null, selectedHand:null, pending:null, log:[], bossTurns:0,
+    scenario:null, selectedHand:null, pending:null, log:[], bossTurns:0, submundoPoints:0,
     hint:""
   };
   chronicleSeen = 0;

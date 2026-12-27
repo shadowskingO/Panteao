@@ -60,8 +60,9 @@ g=G(); assert(g.player.gloria===25,"filhos de leto: +10 de Glória (15->"+g.play
 const view=engine.sanitize("enemy",room);
 assert(view.enemy.hand.every(c=>c.defId==="ataque"),"sanitize: mão do oponente escondida");
 assert(view.log.some(l=>/Filhos de Leto/.test(l.html) && /o oponente curou/.test(l.html)),"sanitize: log dos gêmeos na perspectiva do convidado");
-// 5) Troca livre nunca bloqueia por Fé (bug 22/12: "Fé insuficiente
-//    quando clicar pra trocar" no online)
+// 5) Sacrificar e invocar em cima exige a Fé da carta nova
+//    (bug 26/12 relatado pelo Mateus jogando na Vercel); trocar a
+//    carta da mão por outra do baralho continua grátis
 fresh(); g=G(); g.player.fe=0; g.player.field=[inst("ciclope"),null,null];
 const zSwap=inst("zeus"); g.player.hand=[zSwap]; save();
 act("player",{type:"swap",handUid:zSwap.uid});
@@ -69,20 +70,21 @@ g=G(); assert(g.player.discard.some(c=>c.defId==="zeus") && g.player.fe===0,
   "trocar carta da mão com Fé zero: grátis, sem bloquear");
 fresh(); g=G(); g.player.fe=0; g.player.field=[inst("ciclope"),null,null];
 const zSac0=inst("zeus"); g.player.hand=[zSac0]; save();
-act("player",{type:"sacrificeSummon",handUid:zSac0.uid,slot:0});
-g=G(); assert(g.player.field[0].defId==="zeus" && g.player.fe===0 &&
-  g.player.submundo.some(c=>c.defId==="ciclope"),
-  "troca por sacrifício com Fé zero: entra, vítima no Submundo");
+let sacRefused=false; try{ act("player",{type:"sacrificeSummon",handUid:zSac0.uid,slot:0}); }
+catch(e){ sacRefused=e.onlineError; }
+g=G(); assert(sacRefused && g.player.field[0].defId==="ciclope" && g.player.hand.length===1,
+  "sacrificar e invocar com Fé zero: bloqueado, nada gasto");
 fresh(); g=G(); g.player.fe=3; g.player.field=[inst("ciclope"),null,null];
 const zSac3=inst("zeus"); g.player.hand=[zSac3]; save();
-act("player",{type:"sacrificeSummon",handUid:zSac3.uid,slot:0});
-g=G(); assert(g.player.field[0].defId==="zeus" && g.player.fe===0,
-  "troca por sacrifício com Fé parcial: paga só o que tem (3)");
+let sacRefused3=false; try{ act("player",{type:"sacrificeSummon",handUid:zSac3.uid,slot:0}); }
+catch(e){ sacRefused3=e.onlineError; }
+g=G(); assert(sacRefused3 && g.player.field[0].defId==="ciclope" && g.player.fe===3,
+  "sacrificar e invocar com Fé parcial: bloqueado, Fé intacta");
 fresh(); g=G(); g.player.fe=10; g.player.field=[inst("ciclope"),null,null];
 const zSac10=inst("zeus"); g.player.hand=[zSac10]; save();
 act("player",{type:"sacrificeSummon",handUid:zSac10.uid,slot:0});
 g=G(); assert(g.player.field[0].defId==="zeus" && g.player.fe===2,
-  "troca por sacrifício com Fé sobrando: paga o custo cheio (8)");
+  "sacrificar e invocar com Fé sobrando: paga o custo cheio (8)");
 fresh(); g=G(); g.player.fe=0; g.player.field=[inst("ciclope"),null,null];
 const zSum=inst("zeus"); g.player.hand=[zSum]; save();
 let sumRefused=false; try{ act("player",{type:"summon",handUid:zSum.uid,slot:1}); }
