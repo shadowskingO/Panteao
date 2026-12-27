@@ -205,6 +205,30 @@ assert(G().player.gloriaShield === true && G().player.fe === 7,
 const prot2 = cmd("protecao"); g = G(); g.player.hand = [prot2]; save();
 assert(actFails("player", { type: "protecao", handUid: prot2.uid }),
   "segunda Proteção com escudo armado: bloqueada, não acumula");
+/* escudo NÃO expira: atravessa fim do turno dele e turno do oponente,
+   bloqueia voo direto na Glória e só então some (bug 26/12/2026) */
+act("player", { type: "endTurn" });
+assert(G().player.gloriaShield === true, "escudo continua armado após encerrar o turno");
+g = G(); g.enemy.fe = 10;
+const harpia = inst("harpia", 10); g.enemy.field = [harpia, null, null];
+const atkVoo = cmd("ataque"); g.enemy.hand = [atkVoo]; save();
+act("enemy", { type: "command", handUid: atkVoo.uid, casterUid: harpia.uid, targetUid: "gloria" });
+g = G();
+assert(g.player.gloria === 30 && g.player.gloriaShield === false,
+  "voo da Harpia na Glória foi bloqueado pelo escudo, que só então sumiu");
+act("enemy", { type: "endTurn" });
+/* de novo: habilidade de dano sem defensor também é bloqueada */
+g = G(); g.player.fe = 10; g.player.field = [null, null, null];
+const prot3 = cmd("protecao"); g.player.hand = [prot3]; save();
+act("player", { type: "protecao", handUid: prot3.uid });
+act("player", { type: "endTurn" });
+g = G(); g.enemy.fe = 10;
+const ciclopeE = inst("ciclope", 13); g.enemy.field = [ciclopeE, null, null];
+const habE = cmd("habilidade"); g.enemy.hand = [habE]; save();
+act("enemy", { type: "command", handUid: habE.uid, casterUid: ciclopeE.uid });
+g = G();
+assert(g.player.gloria === 30 && g.player.gloriaShield === false,
+  "Pedrada sem defensor na Glória foi bloqueada pelo escudo");
 
 /* 6) dano de habilidade ignora DEF (menos Cérbero) */
 fresh(); g = G();

@@ -394,7 +394,11 @@ function onlineHandUid(idx){
 }
 
 /* Intercepta as ações do tabuleiro no modo online (antes do handler
-   normal do jogo, que resolveria tudo localmente contra a máquina). */
+   normal do jogo, que resolveria tudo localmente contra a máquina;
+   por isso captura, no fim deste handler). Toda ação de tabuleiro
+   nova PRECISA entrar na lista boardActions abaixo: fora dela, o
+   clique cai no handler local, muda só a tela e a sincronização
+   seguinte apaga — foi o bug da Bênção/Proteção em 26/12/2026. */
 document.addEventListener("click", function(ev){
   var el = ev.target.closest ? ev.target.closest("[data-action]") : null;
   if(!el) return;
@@ -455,7 +459,8 @@ document.addEventListener("click", function(ev){
     return;
   }
   var boardActions = ["hand-card","field-card","summon-slot","summon-auto",
-    "play-scenario","play-inspire","play-ressurreicao","play-dissipar","sacrifice-confirm",
+    "play-scenario","play-inspire","play-ressurreicao","play-dissipar",
+    "play-bencao","bencao-confirm","play-protecao","sacrifice-confirm",
     "sacrifice-free-start","sacrifice-free-confirm",
     "ressurreicao-direct","ressurreicao-confirm","ressurreicao-back","ressurreicao-repick",
     "swap-card","cancel","attack-gloria",
