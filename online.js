@@ -5,7 +5,8 @@
    Polling curto: se o celular bloquear a tela, ao voltar a partida
    continua de onde parou. */
 var ONLINE = {
-  active: false, code: null, token: null, version: 0, status: null,
+  active: false, code: null, token: null, version: 0, status: null, mode: "duel",
+  playersJoined: 1, playersTotal: 2,
   pollTimer: null, sending: false, lastLogSeq: 0, overShown: false,
   lastData: null
 };
@@ -15,7 +16,7 @@ function onlineGalleryOpen(){
 }
 
 function onlineSaveSession(){
-  try { localStorage.setItem("panteao-online", JSON.stringify({code: ONLINE.code, token: ONLINE.token})); } catch(e){}
+  try { localStorage.setItem("panteao-online", JSON.stringify({code: ONLINE.code, token: ONLINE.token, mode: ONLINE.mode})); } catch(e){}
 }
 function onlineSavedSession(){
   try { return JSON.parse(localStorage.getItem("panteao-online") || "null"); } catch(e){ return null; }
@@ -61,7 +62,9 @@ function onlineShowLobby(){
   invite.value = ONLINE.code ? onlineInviteLink() : "";
   document.getElementById("online-share-btn").hidden = false;
   onlineMsg(ONLINE.status === "waiting"
-    ? "Sala criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pro seu amigo. Aguardando ele entrar — quando entrar, a partida começa sozinha."
+    ? (ONLINE.mode === "ffa"
+      ? "Sala de <b>3 jogadores</b> criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pros dois amigos. Já entraram <b>" + ONLINE.playersJoined + " de " + ONLINE.playersTotal + "</b> — quando o terceiro entrar, a partida começa sozinha."
+      : "Sala criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pro seu amigo. Aguardando ele entrar — quando entrar, a partida começa sozinha.")
     : "Conectando à sala <b>" + ONLINE.code + "</b>…");
 }
 function onlineShowInvite(code){
@@ -76,10 +79,11 @@ function onlineShowInvite(code){
   document.getElementById("online-share-btn").hidden = true;
   onlineMsg("Toca em <b>Entrar na sala</b> para jogar. Se o código estiver errado, apaga e digita o nome do deus da sala do seu amigo.");
 }
-async function onlineCreate(){
-  onlineMsg("Criando sala…");
+async function onlineCreate(mode){
+  ONLINE.mode = mode === "ffa" ? "ffa" : "duel";
+  onlineMsg(ONLINE.mode === "ffa" ? "Criando sala de 3 jogadores…" : "Criando sala…");
   try {
-    var r = await onlineApi({op: "create"});
+    var r = await onlineApi({op: "create", mode: ONLINE.mode});
     if(!r.data.ok) throw new Error(r.data.error || "Não deu para criar a sala.");
     ONLINE.code = r.data.code; ONLINE.token = r.data.token;
     ONLINE.active = true; ONLINE.overShown = false;
@@ -116,6 +120,7 @@ async function onlineJoin(codeRaw){
     }
     if(!r.data.ok) throw new Error(r.data.error || "Não deu para entrar na sala.");
     ONLINE.code = r.data.code; ONLINE.token = r.data.token;
+    ONLINE.mode = r.data.mode || ONLINE.mode;
     ONLINE.active = true; ONLINE.overShown = false;
     onlineSaveSession();
     onlineClearInviteParam();
@@ -126,7 +131,7 @@ async function onlineJoin(codeRaw){
 async function onlineReconnect(){
   var saved = onlineSavedSession();
   if(!saved || !saved.code || !saved.token) return;
-  ONLINE.code = saved.code; ONLINE.token = saved.token;
+  ONLINE.code = saved.code; ONLINE.token = saved.token; ONLINE.mode = saved.mode || "duel";
   try {
     var r = await onlineApi({op: "state", code: saved.code, token: saved.token});
     if(!r.data.ok) throw new Error(r.data.error || "Sala não encontrada.");
@@ -262,6 +267,9 @@ function onlineApply(data){
       onlineGalleryOpen())) return;
   ONLINE.version = data.version;
   ONLINE.status = data.status;
+  if(data.mode) ONLINE.mode = data.mode;
+  if(data.playersJoined) ONLINE.playersJoined = data.playersJoined;
+  if(data.playersTotal) ONLINE.playersTotal = data.playersTotal;
   if(data.status === "waiting"){
     onlineShowLobby();
     return;
@@ -286,9 +294,15 @@ function onlineApply(data){
       flockHitsLeft: data.flock.hitsLeft};
   }
   if(G.over){
-    G.hint = data.winner === "you" ? "Você venceu o duelo online!" : "Seu amigo venceu desta vez.";
+    G.hint = data.winner === "you" ? "Você venceu o duelo online!"
+      : G.mode === "ffa" ? "O duelo de 3 acabou — outro jogador sobrou."
+      : "Seu amigo venceu desta vez.";
+  } else if(G.player.eliminated){
+    G.hint = "Você foi <b>eliminado</b> — agora é só assistir quem sobra. Dá pra sair pelo menu quando quiser.";
   } else if(G.turn !== "player"){
-    G.hint = "Turno do seu amigo… a tela atualiza sozinha quando ele jogar.";
+    G.hint = G.mode === "ffa"
+      ? "Turno de <b>" + esc((G.sideNames && G.sideNames[G.turn]) || "outro jogador") + "</b>… a tela atualiza sozinha."
+      : "Turno do seu amigo… a tela atualiza sozinha quando ele jogar.";
   } else if(G.pending && flockPending(G.pending)){
     G.hint = flockHint(G.pending);
   } else if(G.pending){
@@ -296,14 +310,19 @@ function onlineApply(data){
   } else {
     G.hint = defaultHint();
   }
-  document.getElementById("board-title").textContent = "Online com amigo · sala " + data.code;
+  document.getElementById("board-title").textContent =
+    (G.mode === "ffa" ? "Online · 3 jogadores · sala " : "Online com amigo · sala ") + data.code;
   var bar = document.getElementById("online-bar");
   if(bar){
     bar.hidden = false;
     bar.innerHTML = "<span>Sala <b>" + esc(data.code) + "</b> · " +
-      (G.over ? "partida encerrada" : G.turn === "player" ? "seu turno" : "turno do amigo") +
+      (G.over ? "partida encerrada"
+        : G.player.eliminated ? "você foi eliminado (espectador)"
+        : G.turn === "player" ? "seu turno"
+        : G.mode === "ffa" ? "turno de " + esc((G.sideNames && G.sideNames[G.turn]) || "outro jogador")
+        : "turno do amigo") +
       "</span>" +
-      (G.over ? "" : '<button class="btn secondary" data-action="online-resign">Desistir</button>');
+      (G.over || G.player.eliminated ? "" : '<button class="btn secondary" data-action="online-resign">Desistir</button>');
   }
   /* Galeria aberta durante a partida: atualiza o estado e o tabuleiro
      escondido, mas NÃO troca de tela. Ao voltar, a partida está no
@@ -348,17 +367,26 @@ function onlineApply(data){
     ONLINE.overShown = true;
     if(data.winner === "you") sfxVictory(); else sfxDefeat();
     document.getElementById("end-title").textContent =
-      data.winner === "you" ? "Vitória no Olimpo!" : "Seu amigo venceu…";
+      data.winner === "you" ? "Vitória no Olimpo!"
+      : G.mode === "ffa" ? "Outro jogador sobrou…" : "Seu amigo venceu…";
     document.getElementById("end-text").textContent =
-      (data.winner === "you"
-        ? "Você zerou a Glória do seu amigo na rodada " + G.round + "."
-        : "Sua Glória chegou a zero na rodada " + G.round + ".") +
+      (G.mode === "ffa"
+        ? (data.winner === "you"
+          ? "Você foi quem sobrou dos três na rodada " + G.round + "."
+          : "O duelo de 3 acabou na rodada " + G.round + " e outro jogador sobrou.")
+        : (data.winner === "you"
+          ? "Você zerou a Glória do seu amigo na rodada " + G.round + "."
+          : "Sua Glória chegou a zero na rodada " + G.round + ".")) +
       (data.rematch && data.rematch.friend && !data.rematch.you
-        ? " Seu amigo já pediu revanche!"
+        ? (G.mode === "ffa" ? " Já pediram revanche (" + (data.rematch.count || 1) + " de 3)!"
+                            : " Seu amigo já pediu revanche!")
+        : G.mode === "ffa" ? " Querem revanche? Os três precisam aceitar e quem começa rotaciona."
         : " Querem revanche? Quem jogou em segundo começa a próxima.");
     document.getElementById("end-actions").innerHTML =
       '<button class="btn" data-action="online-rematch">' +
-      (data.rematch && data.rematch.you ? "Revanche pedida — aguardando amigo" : "Pedir revanche") +
+      (data.rematch && data.rematch.you
+        ? (G.mode === "ffa" ? "Revanche pedida — aguardando os outros" : "Revanche pedida — aguardando amigo")
+        : "Pedir revanche") +
       '</button><button class="btn secondary" data-action="online-leave">Voltar ao menu</button>';
     document.getElementById("overlay-end").classList.add("open");
   }
@@ -404,7 +432,13 @@ document.addEventListener("click", function(ev){
   if(!el) return;
   var action = el.getAttribute("data-action");
 
-  if(action === "online-create"){ ev.stopPropagation(); onlineCreate(); return; }
+  if(action === "online-create"){ ev.stopPropagation(); onlineCreate("duel"); return; }
+  if(action === "online-create-ffa"){ ev.stopPropagation(); onlineCreate("ffa"); return; }
+  if(action === "online-join-ffa"){
+    ev.stopPropagation();
+    onlineJoin(document.getElementById("online-join-code-ffa").value);
+    return;
+  }
   if(action === "online-join"){
     ev.stopPropagation();
     onlineJoin(document.getElementById("online-join-code").value);
@@ -460,7 +494,7 @@ document.addEventListener("click", function(ev){
   }
   var boardActions = ["hand-card","field-card","summon-slot","summon-auto",
     "play-scenario","play-inspire","play-ressurreicao","play-dissipar",
-    "play-bencao","bencao-confirm","play-protecao","sacrifice-confirm",
+    "play-bencao","bencao-confirm","bencao-pick-card","bencao-unpick","play-protecao","sacrifice-confirm",
     "sacrifice-free-start","sacrifice-free-confirm",
     "ressurreicao-direct","ressurreicao-confirm","ressurreicao-back","ressurreicao-repick",
     "swap-card","cancel","attack-gloria",
@@ -472,7 +506,9 @@ document.addEventListener("click", function(ev){
   if(SOUND.on && SOUND.playing && SOUND.ctx && SOUND.ctx.state === "suspended") SOUND.ctx.resume();
 
   if(action === "online-resign"){
-    if(confirm("Desistir do duelo online? Seu amigo vence a partida.")) onlineSend({type: "resign"});
+    if(confirm(G && G.mode === "ffa"
+      ? "Desistir do duelo de 3? Você é eliminado e os outros dois continuam."
+      : "Desistir do duelo online? Seu amigo vence a partida.")) onlineSend({type: "resign"});
     return;
   }
   if(action === "online-rematch"){
@@ -481,7 +517,9 @@ document.addEventListener("click", function(ev){
     onlineApi({op: "rematch", code: ONLINE.code, token: ONLINE.token}).then(function(r){
       if(r.data.ok){
         onlineApply(r.data);
-        if(r.data.status === "over") hint("<b>Revanche pedida.</b> Quando seu amigo aceitar, a nova partida começa.");
+        if(r.data.status === "over") hint(G && G.mode === "ffa"
+          ? "<b>Revanche pedida.</b> Quando os três aceitarem, a nova partida começa."
+          : "<b>Revanche pedida.</b> Quando seu amigo aceitar, a nova partida começa.");
       } else hint("<b>" + esc(r.data.error || "Não deu para pedir revanche.") + "</b>");
       render();
     }).catch(function(){});
@@ -622,21 +660,35 @@ document.addEventListener("click", function(ev){
     var benInst = G.player.hand[G.selectedHand];
     if(!benInst) return;
     if(defOf(benInst).cost > G.player.fe){ hint("Fé insuficiente para a <b>Bênção do Olimpo</b>."); render(); return; }
-    if(!ownSubmundoActions("player").length){
-      hint("<b>Bênção do Olimpo</b>: nenhuma carta de ação sua já usada no Submundo. A carta não foi gasta.");
-      render(); return;
-    }
     G.pending = {type: "bencao-pick", handIdx: G.selectedHand, handUid: benInst.uid, picks: []};
     G.selectedHand = null;
-    hint("<b>Bênção do Olimpo</b> (5 Fé): escolha até 2 cartas de ação já usadas do seu Submundo. Cancelar não gasta nada.");
+    hint("<b>Bênção do Olimpo</b> (5 Fé): escolha 2 cartas de ação do deck de ação inteiro. Cancelar não gasta nada.");
     render();
     document.getElementById("overlay-submundo").classList.add("open");
     return;
   }
+  if(action === "bencao-pick-card"){
+    if(G.pending && G.pending.type === "bencao-pick"){
+      var pickId = el.getAttribute("data-def");
+      var picks = G.pending.picks || (G.pending.picks = []);
+      if(picks.length < 2 && COMMANDS.some(function(c){ return c.id === pickId; }))
+        picks.push(pickId);
+      render();
+    }
+    return;
+  }
+  if(action === "bencao-unpick"){
+    if(G.pending && G.pending.type === "bencao-pick" && G.pending.picks){
+      var unIdx = parseInt(el.getAttribute("data-idx"), 10);
+      if(G.pending.picks[unIdx] !== undefined) G.pending.picks.splice(unIdx, 1);
+      render();
+    }
+    return;
+  }
   if(action === "bencao-confirm"){
-    if(G.pending && G.pending.type === "bencao-pick" && (G.pending.picks || []).length){
+    if(G.pending && G.pending.type === "bencao-pick" && (G.pending.picks || []).length === 2){
       document.getElementById("overlay-submundo").classList.remove("open");
-      onlineSend({type: "bencao", handUid: G.pending.handUid, targetUids: G.pending.picks.slice()});
+      onlineSend({type: "bencao", handUid: G.pending.handUid, pickIds: G.pending.picks.slice()});
       clearSelection();
     }
     return;
@@ -663,35 +715,36 @@ document.addEventListener("click", function(ev){
     return;
   }
   if(action === "attack-gloria"){
-    /* Revoada em Bando: a Glória é alvo de qualquer um dos 3 ataques */
+    var gloriaSide = el.getAttribute("data-side") || "enemy";
+    /* Revoada em Bando: a Glória escolhida é alvo de qualquer um dos 3 ataques */
     if(flockPending(G.pending)){
       if(G.pending.handUid) onlineSend({type: "command", handUid: G.pending.handUid,
-        casterUid: G.pending.caster.uid, targetUid: "gloria"});
-      else onlineSend({type: "flockHit", targetUid: "gloria"});
+        casterUid: G.pending.caster.uid, targetUid: "gloria", targetSide: gloriaSide});
+      else onlineSend({type: "flockHit", targetUid: "gloria", targetSide: gloriaSide});
+      clearSelection();
+      return;
+    }
+    if(G.pending && G.pending.type === "mount-gloria"){
+      onlineSend({type: "command", handUid: G.pending.handUid,
+        casterUid: G.pending.caster.uid, targetUid: G.pending.allyUid, targetSide: gloriaSide});
+      clearSelection();
+      return;
+    }
+    if(G.pending && G.pending.type === "ability-target"){
+      onlineSend({type: "command", handUid: G.pending.handUid,
+        casterUid: G.pending.caster.uid, targetUid: "gloria", targetSide: gloriaSide});
       clearSelection();
       return;
     }
     if(G.pending && G.pending.type === "attack"){
-      if(G.pending.free) onlineSend({type: "freeAttack", targetUid: "gloria"});
+      if(G.pending.free) onlineSend({type: "freeAttack", targetUid: "gloria", targetSide: gloriaSide});
       else onlineSend({type: "command", handUid: G.pending.handUid,
-        casterUid: G.pending.attacker.uid, targetUid: "gloria"});
+        casterUid: G.pending.attacker.uid, targetUid: "gloria", targetSide: gloriaSide});
       clearSelection();
     }
     return;
   }
   if(action === "submundo-pick"){
-    if(G.pending && G.pending.type === "bencao-pick"){
-      if(el.getAttribute("data-side") === "enemy") return;
-      var bUid2 = parseInt(el.getAttribute("data-uid"), 10);
-      var bCard2 = (G.player.submundo || []).filter(function(c){ return c.uid === bUid2; })[0];
-      if(!bCard2 || defOf(bCard2).type !== "comando") return;
-      var picks2 = G.pending.picks || (G.pending.picks = []);
-      var at2 = picks2.indexOf(bUid2);
-      if(at2 >= 0) picks2.splice(at2, 1);
-      else if(picks2.length < 2) picks2.push(bUid2);
-      render();
-      return;
-    }
     if(G.pending && G.pending.type === "ability-submundo"){
       document.getElementById("overlay-submundo").classList.remove("open");
       onlineSend({type: "command", handUid: G.pending.handUid,
@@ -702,7 +755,7 @@ document.addEventListener("click", function(ev){
       /* Ressurreição: qualquer carta do próprio Submundo (o servidor confere).
          Depois do pick, a barra sob o campo confirma direto ou a troca;
          nada é gasto até confirmar. */
-      if(el.getAttribute("data-side") === "enemy") return;
+      if(el.getAttribute("data-side") !== "player") return;
       var pickedUid = parseInt(el.getAttribute("data-uid"), 10);
       var picked = (G.player.submundo || []).filter(function(c){ return c.uid === pickedUid; })[0];
       if(!picked) return;
@@ -724,7 +777,7 @@ document.addEventListener("click", function(ev){
     var inst = G[side].field[slot];
     if(!inst) return;
     /* alvo de ataque/habilidade já escolhido */
-    if(G.pending && G.pending.type === "attack" && side === "enemy"){
+    if(G.pending && G.pending.type === "attack" && side !== "player"){
       if(G.pending.free) onlineSend({type: "freeAttack", targetUid: inst.uid});
       else onlineSend({type: "command", handUid: G.pending.handUid,
         casterUid: G.pending.attacker.uid, targetUid: inst.uid});
@@ -733,7 +786,7 @@ document.addEventListener("click", function(ev){
     }
     /* Revoada em Bando: cada toque num inimigo é o alvo deste ataque;
        o primeiro gasta a carta de Habilidade, os outros vão um a um */
-    if(flockPending(G.pending) && side === "enemy"){
+    if(flockPending(G.pending) && side !== "player"){
       if(G.pending.handUid) onlineSend({type: "command", handUid: G.pending.handUid,
         casterUid: G.pending.caster.uid, targetUid: inst.uid});
       else onlineSend({type: "flockHit", targetUid: inst.uid});
@@ -741,7 +794,8 @@ document.addEventListener("click", function(ev){
       return;
     }
     if(G.pending && G.pending.type === "ability-target" &&
-       (G.pending.targetSide === "any" || G.pending.targetSide === side ||
+       (G.pending.targetSide === "any" ||
+        (G.pending.targetSide === "enemy" && side !== "player") ||
         (G.pending.targetSide === "ally" && side === "player"))){
       /* Montaria Alada: o Pégaso não monta em si mesmo e aliado
          atordoado não age — toque inválido não gasta nada */
@@ -751,6 +805,13 @@ document.addEventListener("click", function(ev){
           ? "<b>Montaria Alada</b>: escolha <b>outro aliado</b> em campo para o Pégaso levar. Cancelar não gasta nada."
           : "<b>" + esc(defOf(inst).name) + "</b> está atordoado e não age neste turno. Escolha outro aliado ou cancele sem gastar nada.");
         render(); return;
+      }
+      if(defOf(G.pending.caster).ability.kind === "mountAlly" && G.mode === "ffa"){
+        G.pending = {type: "mount-gloria", caster: G.pending.caster,
+          handUid: G.pending.handUid, allyUid: inst.uid};
+        hint("<b>Montaria Alada</b>: <b>" + esc(defOf(inst).name) + "</b> vai voar — toque na barra de <b>Glória</b> do oponente que ele vai atacar. Cancelar não gasta nada.");
+        render();
+        return;
       }
       onlineSend({type: "command", handUid: G.pending.handUid,
         casterUid: G.pending.caster.uid, targetUid: inst.uid});
@@ -819,7 +880,12 @@ document.addEventListener("click", function(ev){
           G.selectedHand = null;
           G.pending = {type: "attack", attacker: inst, bonus: cmd.bonus || 0,
             hitsLeft: cmd.hits || 1, handUid: handUid, cmdId: cmd.id};
-          hint(canAttackGloria(inst) && fieldChars("enemy").length
+          var anyFoeChars = foesOf("player").some(function(fs){ return fieldChars(fs).length; });
+          var freeGloria = foesOf("player").some(function(fs){ return canAttackGloria(inst, fs); });
+          hint(G.mode === "ffa"
+            ? "<b>" + esc(defOf(inst).name) + "</b> vai atacar: escolha o alvo entre os dois oponentes" +
+              (freeGloria ? " — carta inimiga ou direto na barra de <b>Glória</b> de quem estiver sem defensor" : "") + "."
+            : canAttackGloria(inst) && fieldChars("enemy").length
             ? "<b>" + esc(defOf(inst).name) + "</b> voa: clique num inimigo ou direto na barra de Glória do oponente."
             : fieldChars("enemy").length
               ? "<b>" + esc(defOf(inst).name) + "</b> vai atacar. Clique no personagem inimigo alvo."
@@ -842,7 +908,8 @@ document.addEventListener("click", function(ev){
           var abKind = defOf(inst).ability.kind;
           /* dano mirado sem defensor: não há alvo para clicar, resolve
              direto na Glória (Cérbero, Minotauro, Ciclope) */
-          var gloriaShot = (abKind === "damageOne" || abKind === "tripleAttack") &&
+          var gloriaShot = G.mode !== "ffa" &&
+            (abKind === "damageOne" || abKind === "tripleAttack") &&
             !fieldChars("enemy").length;
           if(ABILITY_TARGET[abKind] && !gloriaShot){
             G.pending = {type: "ability-target", caster: inst, handUid: handUid,
@@ -855,11 +922,15 @@ document.addEventListener("click", function(ev){
                 ? " Clique em qualquer carta em campo, sua ou do oponente."
                 : ABILITY_TARGET[abKind] === "ally"
                   ? " Toque no aliado que vai montar. Cancelar não gasta a carta de Habilidade nem a Fé."
-                  : " Clique no personagem inimigo alvo."));
+                  : G.mode === "ffa"
+                    ? " Escolha o alvo entre os dois oponentes" +
+                      ((abKind === "damageOne" || abKind === "tripleAttack")
+                        ? " — ou toque na barra de <b>Glória</b> de quem estiver sem defensor." : ".")
+                    : " Clique no personagem inimigo alvo."));
             render();
           } else if(abKind === "reviveSubmundo"){
             G.pending = {type: "ability-submundo", caster: inst, handUid: handUid, cmdId: cmd.id};
-            hint("<b>Portões do Tártaro</b>: escolha uma carta de <b>qualquer Submundo</b> — o seu ou o do oponente — para trazer ela de volta ao seu campo.");
+            hint("<b>Portões do Tártaro</b>: escolha uma carta de <b>qualquer Submundo</b> de jogador vivo para trazer ela de volta ao seu campo.");
             render();
             document.getElementById("overlay-submundo").classList.add("open");
           } else {
@@ -898,7 +969,7 @@ function onlineRefreshMenu(){
 document.addEventListener("visibilitychange", function(){
   if(!document.hidden && ONLINE.active) onlinePoll();
 });
-["online-join-code", "online-join-code-lobby"].forEach(function(id){
+["online-join-code", "online-join-code-lobby", "online-join-code-ffa"].forEach(function(id){
   var input = document.getElementById(id);
   if(input) input.addEventListener("keydown", function(ev){
     if(ev.key === "Enter"){ ev.preventDefault(); onlineJoin(input.value); }

@@ -14,19 +14,19 @@ function beginAbility(caster){
    tremida, número e "aute" igual a um ataque) ou a Glória direto
    (tremida do tabuleiro e som crítico, via hitGloriaWithAbility).
    Contra-ataque de guarda não revida habilidade, igual às outras. */
-function flockHit(caster, target, hitNo){
+function flockHit(caster, target, hitNo, gloriaSide){
   var side = sideOf(caster);
-  var foe = other(side);
+  var foe = gloriaSide || other(side);
   var amount = defOf(caster).ability.amount;
-  if(target === "gloria" && G.mode === "duel"){
+  if(target === "gloria" && (G.mode === "duel" || G.mode === "ffa")){
     logMsg("Ataque " + hitNo + " da <b>Revoada em Bando</b>: a <b>Harpia</b> voou " +
       "direto na Glória, <b>" + amount + " de dano</b>.",
       side === "player" ? "good" : "bad");
-    hitGloriaWithAbility(caster, amount);
+    hitGloriaWithAbility(caster, amount, foe);
     return;
   }
-  if(!target || sideOf(target) !== foe || target.hp <= 0){
-    if(G.mode === "duel") flockHit(caster, "gloria", hitNo);
+  if(!target || foesOf(side).indexOf(sideOf(target)) < 0 || target.hp <= 0){
+    if(G.mode === "duel" || G.mode === "ffa") flockHit(caster, "gloria", hitNo, foe);
     return;
   }
   var fromPoint = boardPoint(cardEl(caster.uid));
@@ -76,36 +76,43 @@ function aiFlockTarget(caster, hitsLeft){
   return hittable.slice()
     .sort(function(a,b){ return (effAtk(b) + defOf(b).cost) - (effAtk(a) + defOf(a).cost); })[0];
 }
-function resolveAbility(caster, target){
+function resolveAbility(caster, target, targetSide){
   var side = sideOf(caster);
-  var foe = other(side);
+  var foe = targetSide || other(side);
+  var foes = foesOf(side);
   var d = defOf(caster);
   var ab = d.ability;
   beginAbility(caster);
   switch(ab.kind){
     case "damageOne":
       if(target) dealDamage(target, ab.amount, {source: caster, kind: "ability"});
-      else if(G.mode === "duel" && !fieldChars(foe).length){
+      else if((G.mode === "duel" || G.mode === "ffa") && !fieldChars(foe).length){
         logMsg("Sem defensor em campo, <b>" + esc(ab.name) + "</b> de <b>" + esc(d.name) +
-          "</b> acertou a Glória direto: <b>" + ab.amount + " de dano</b>.");
-        hitGloriaWithAbility(caster, ab.amount);
+          "</b> acertou a Glória de " + whoLower(foe) + " direto: <b>" + ab.amount + " de dano</b>.");
+        hitGloriaWithAbility(caster, ab.amount, foe);
       }
       break;
     case "damageAll":
-      if(fieldChars(foe).length)
-        fieldChars(foe).slice().forEach(function(t){ dealDamage(t, ab.amount, {source: caster, kind: "ability"}); });
-      else if(G.mode === "duel"){
-        logMsg("Sem defensor em campo, <b>" + esc(ab.name) + "</b> de <b>" + esc(d.name) +
-          "</b> acertou a Glória direto: <b>" + ab.amount + " de dano</b>.");
-        hitGloriaWithAbility(caster, ab.amount);
-      }
+      /* área: todos os inimigos dos dois oponentes; oponente sem
+         defensor leva na Glória dele */
+      foes.forEach(function(fs){
+        if(fieldChars(fs).length)
+          fieldChars(fs).slice().forEach(function(t){ dealDamage(t, ab.amount, {source: caster, kind: "ability"}); });
+        else if(G.mode === "duel" || G.mode === "ffa"){
+          logMsg("Sem defensor em campo, <b>" + esc(ab.name) + "</b> de <b>" + esc(d.name) +
+            "</b> acertou a Glória de " + whoLower(fs) + " direto: <b>" + ab.amount + " de dano</b>.");
+          hitGloriaWithAbility(caster, ab.amount, fs);
+        }
+      });
       break;
     case "stunAll":
-      fieldChars(foe).slice().forEach(function(t){ stunChar(t, caster); });
+      foes.forEach(function(fs){ fieldChars(fs).slice().forEach(function(t){ stunChar(t, caster); }); });
       logMsg("Todos os inimigos ficaram atordoados por uma rodada.");
       break;
     case "stunGender": {
-      var targets = fieldChars(foe).filter(function(t){ return defOf(t).gender === ab.gender; });
+      var targets = foes.reduce(function(acc, fs){
+        return acc.concat(fieldChars(fs).filter(function(t){ return defOf(t).gender === ab.gender; }));
+      }, []);
       targets.forEach(function(t){ stunChar(t, caster); });
       logMsg(targets.length
         ? "<b>" + esc(d.name) + "</b> atordoou " + targets.map(function(t){ return esc(defOf(t).name); }).join(", ") + " por uma rodada."
@@ -129,8 +136,10 @@ function resolveAbility(caster, target){
       break;
     case "reviveSubmundo": {
       /* Hades traz de QUALQUER Submundo, o dele ou o do oponente */
-      var fromSide = (G[side].submundo || []).indexOf(target) >= 0 ? side
-        : (G[foe].submundo || []).indexOf(target) >= 0 ? foe : null;
+      var fromSide = null;
+      aliveSides().forEach(function(sd){
+        if((G[sd].submundo || []).indexOf(target) >= 0) fromSide = sd;
+      });
       if(fromSide && reviveFromSubmundo(side, fromSide, target)){
         logMsg("<b>Hades</b> trouxe <b>" + esc(defOf(target).name) + "</b> de volta " +
           (fromSide === side ? "do próprio Submundo" : "do <b>Submundo rival</b>") +
@@ -165,28 +174,35 @@ function resolveAbility(caster, target){
       break;
     case "mutualAttack": {
       caster.auraOn = true; /* Fúria do Deus da Guerra: +5 ATQ aos aliados enquanto Ares estiver em campo */
-      if(G.mode === "duel" && !fieldChars(foe).length){
-        /* sem defensor do outro lado, a fúria cai toda na Glória:
-           cada carta aliada golpeia direto, com o ATQ dela */
-        logMsg("A fúria da guerra tomou o campo: sem defensor do outro lado, todas as cartas aliadas atacaram a Glória direto!");
-        fieldChars(side).slice().forEach(function(c){
-          if(c.hp > 0 && sideOf(c) === side) resolveAttack(c, "gloria", 0);
-        });
-        break;
-      }
+      /* Duelo: os dois lados se golpeiam. 3 jogadores: anel na ordem
+         dos turnos — cada lado golpeia o próximo jogador vivo; quem
+         não tem defensor leva os golpes na Glória. */
       var hits = [];
-      ["player","enemy"].forEach(function(s){
+      aliveSides().forEach(function(s){
+        var victimSide = G.mode === "ffa" ? nextAliveSide(s) : other(s);
+        if((G.mode === "duel" || G.mode === "ffa") && !fieldChars(victimSide).length){
+          fieldChars(s).slice().forEach(function(c){
+            if(c.hp > 0 && sideOf(c) === s)
+              hits.push({from: c, to: "gloria", toSide: victimSide, dmg: effAtk(c)});
+          });
+          return;
+        }
         G[s].field.forEach(function(c, i){
           if(!c || c.hp <= 0) return;
-          var foes = G[other(s)].field;
-          var t = (foes[i] && foes[i].hp > 0) ? foes[i] : fieldChars(other(s))[0];
+          var foesField = G[victimSide].field;
+          var t = (foesField[i] && foesField[i].hp > 0) ? foesField[i] : fieldChars(victimSide)[0];
           if(t) hits.push({from: c, to: t, dmg: effAtk(c)}); /* Fúria ignora a DEF */
         });
       });
       logMsg("A fúria da guerra tomou o campo: todas as cartas se atacaram ao mesmo tempo!");
       hits.forEach(function(h){
-        logMsg("<b>" + esc(defOf(h.from).name) + "</b> golpeou <b>" + esc(defOf(h.to).name) + "</b>: " + h.dmg + " de dano.");
-        dealDamage(h.to, h.dmg, {source: h.from, kind: "ability"});
+        if(h.to === "gloria"){
+          logMsg("<b>" + esc(defOf(h.from).name) + "</b> golpeou a Glória de " + whoLower(h.toSide) + ": " + h.dmg + " de dano.");
+          damageGloria(h.toSide, h.dmg);
+        } else {
+          logMsg("<b>" + esc(defOf(h.from).name) + "</b> golpeou <b>" + esc(defOf(h.to).name) + "</b>: " + h.dmg + " de dano.");
+          dealDamage(h.to, h.dmg, {source: h.from, kind: "ability"});
+        }
       });
       break;
     }
@@ -235,7 +251,7 @@ function resolveAbility(caster, target){
       }
       break;
     case "wipeAll": {
-      var all = fieldChars("player").concat(fieldChars("enemy"));
+      var all = aliveSides().reduce(function(acc, sd){ return acc.concat(fieldChars(sd)); }, []);
       logMsg("<b>Atlas soltou o céu!</b> Todas as cartas em campo foram destruídas e vão para o Submundo.");
       all.forEach(function(c){
         c.destroyed = true; c.noSave = true; c.lastAttacker = caster;
@@ -247,8 +263,10 @@ function resolveAbility(caster, target){
       /* Fogo Roubado: não mexe na Fé atual; marca o inimigo para, na
          próxima rodada dele, metade da Fé que ele ganharia vir para
          o lado do Prometeu (aplicada no começo do turno dele) */
-      G[foe].feStealNext = (G[foe].feStealNext || 0) + 1;
-      logMsg("<b>Prometeu</b> acendeu o Fogo Roubado: na próxima rodada, metade da Fé que o inimigo ganharia vai para o lado dele.");
+      var stealFrom = G.mode === "ffa" ? nextAliveSide(side) : foe;
+      G[stealFrom].feStealNext = (G[stealFrom].feStealNext || 0) + 1;
+      G[stealFrom].feStealTo = side;
+      logMsg("<b>Prometeu</b> acendeu o Fogo Roubado: na próxima rodada, metade da Fé que " + whoLower(stealFrom) + " ganharia vai para o lado dele.");
       render();
       break;
     }
@@ -290,15 +308,16 @@ function resolveAbility(caster, target){
     case "tripleAttack":
       for(var h = 0; h < 3; h++){
         if(caster.hp <= 0 || sideOf(caster) !== side) break;
-        if(target && target.hp > 0 && sideOf(target) === foe){
+        var cerbFoe = target ? sideOf(target) : foe;
+        if(target && target.hp > 0 && foes.indexOf(cerbFoe) >= 0){
           logMsg("Cabeça " + (h + 1) + " do <b>Cérbero</b> mordeu!");
           resolveAttack(caster, target, 0);
-        } else if(G.mode === "duel" &&
-                  !fieldChars(foe).filter(function(t){ return t.hp > 0; }).length){
+        } else if((G.mode === "duel" || G.mode === "ffa") && cerbFoe &&
+                  !fieldChars(cerbFoe).filter(function(t){ return t.hp > 0; }).length){
           /* sem defensor (ou o último caiu na mordida anterior), a
-             cabeça que sobrou morde a Glória direto, com o ATQ dele */
+             cabeça que sobrou morde a Glória daquele oponente direto */
           logMsg("Cabeça " + (h + 1) + " do <b>Cérbero</b> mordeu sem defensor em campo!");
-          resolveAttack(caster, "gloria", 0);
+          resolveAttack(caster, "gloria", 0, cerbFoe);
         } else break;
       }
       break;
@@ -308,14 +327,14 @@ function resolveAbility(caster, target){
          interceptar (guarda só revida quando ela é atacada). Depois do
          voo o Pégaso é destruído e vai para o Submundo — sem salvamento
          do Quíron, a destruição faz parte da habilidade. */
-      if(G.mode !== "duel" || !target || target === caster ||
+      if((G.mode !== "duel" && G.mode !== "ffa") || !target || target === caster ||
          sideOf(target) !== side || target.hp <= 0 || target.stunned > 0) break;
       var mountDmg = effAtk(target);
       logMsg("<b>Pégaso</b> levou <b>" + esc(defOf(target).name) +
         "</b> por cima dos defensores: <b>" + esc(defOf(target).name) +
         "</b> atacou a Glória direto, <b>" + mountDmg + " de dano</b>.",
         side === "player" ? "good" : "bad");
-      hitGloriaWithAbility(target, mountDmg);
+      hitGloriaWithAbility(target, mountDmg, foe);
       caster.destroyed = true;
       caster.noSave = true;
       logMsg("Depois do voo, o <b>Pégaso</b> foi destruído e foi para o Submundo.");
@@ -331,7 +350,7 @@ function resolveAbility(caster, target){
          ou a partida acabar, os ataques que faltam param. */
       for(var fh = 1; fh <= 3; fh++){
         if(caster.hp <= 0 || caster.destroyed || sideOf(caster) !== side) break;
-        if(G.mode === "duel" && G[foe].gloria <= 0) break;
+        if((G.mode === "duel" || G.mode === "ffa") && aliveSides().length < 2) break;
         if(G.mode !== "duel" && !fieldChars(foe).length) break;
         var chosen = Array.isArray(target) ? target[fh - 1] : null;
         if(chosen === null || chosen === undefined)
@@ -350,7 +369,7 @@ function abilityBlockReason(caster){
   if(!side) return "fora de campo";
   var foe = other(side);
   var ab = defOf(caster).ability;
-  var foes = fieldChars(foe);
+  var foes = foesOf(side).reduce(function(acc, fs){ return acc.concat(fieldChars(fs)); }, []);
   switch(ab.kind){
     case "auraDef": case "auraSea": case "auraHalve":
       return caster.auraOn ? "a habilidade já está ativa enquanto a carta estiver em campo" : null;
@@ -367,7 +386,7 @@ function abilityBlockReason(caster){
     case "damageAll": case "mutualAttack":
       /* habilidade de dano sem defensor acerta a Glória direto (duelo);
          na campanha não há Glória, então continua precisando de alvo */
-      return (foes.length || G.mode === "duel") ? null : "não há inimigo em campo";
+      return (foes.length || G.mode === "duel" || G.mode === "ffa") ? null : "não há inimigo em campo";
     case "stunOne": case "petrify": case "stunAll":
       return foes.length ? null : "não há inimigo em campo";
     case "stunGender":
@@ -377,11 +396,11 @@ function abilityBlockReason(caster){
       if(!foes.length) return "não há inimigo em campo para encantar";
       return fieldChars(side).length < 3 ? null : "o campo está cheio: sem espaço para receber a carta encantada";
     case "reviveSubmundo":
-      if(!(G[side].submundo || []).length && !(G[foe].submundo || []).length)
-        return "os dois Submundos estão vazios: nenhuma carta derrotada para trazer de volta";
+      if(!aliveSides().some(function(sd){ return (G[sd].submundo || []).length; }))
+        return "os Submundos estão vazios: nenhuma carta derrotada para trazer de volta";
       return fieldChars(side).length < 3 ? null : "o campo está cheio: sem espaço para a carta que voltaria do Submundo";
     case "stealFe":
-      return G.mode === "duel" ? null : "o Fogo Roubado só vale no duelo";
+      return (G.mode === "duel" || G.mode === "ffa") ? null : "o Fogo Roubado só vale no duelo";
     case "healAll":
       return fieldChars(side).some(function(t){ return t.hp < effMaxHp(t); }) ? null : "nenhum aliado está ferido";
     case "draw":
@@ -389,9 +408,9 @@ function abilityBlockReason(caster){
     case "flockAttack":
       /* no duelo a Glória é sempre um alvo válido, mesmo com defensores;
          na campanha não há Glória, então precisa de inimigo em campo */
-      return (G.mode === "duel" || foes.length) ? null : "não há inimigo em campo para a Revoada";
+      return (G.mode === "duel" || G.mode === "ffa" || foes.length) ? null : "não há inimigo em campo para a Revoada";
     case "mountAlly":
-      if(G.mode !== "duel") return "a Montaria Alada só vale no duelo, atacando a Glória";
+      if(G.mode !== "duel" && G.mode !== "ffa") return "a Montaria Alada só vale no duelo, atacando a Glória";
       return fieldChars(side).some(function(c){
         return c !== caster && c.hp > 0 && c.stunned === 0;
       }) ? null : "não há outro aliado em campo para o Pégaso levar";
@@ -418,16 +437,16 @@ function consumeHandCard(side, handIdx){
   var inst = G[side].hand[handIdx];
   G[side].fe -= defOf(inst).cost;
   G[side].hand.splice(handIdx, 1);
-  /* ação já usada vai para o Submundo do dono (é de lá que a
-     Bênção do Olimpo traz de volta); cenário continua no descarte */
-  if(defOf(inst).type === "comando"){
-    if(!G[side].submundo) G[side].submundo = [];
-    G[side].submundo.push(inst);
-  } else G[side].discard.push(inst);
+  /* Carta usada vai para o descarte do dono e volta ao monte no
+     reembaralhamento (deck infinito). Antes ação usada ia para o
+     Submundo e nunca voltava: o monte de ações acabava e a compra
+     travava (bug relatado pelo Mateus em 26/12/2026). */
+  G[side].discard.push(inst);
   return inst;
 }
 function checkEnd(){
   if(!G || G.over) return true;
+  if(G.mode === "ffa") return false; /* eliminação/vencedor são do servidor online */
   if(G.mode === "duel"){
     if(G.enemy.gloria <= 0){ endDuel(true); return true; }
     if(G.player.gloria <= 0){ endDuel(false); return true; }
@@ -466,10 +485,10 @@ function defaultHint(){
   var cmds = G.player.hand.filter(function(c){ return defOf(c).type === "comando"; }).length;
   var chars = fieldChars("player").length;
   var base;
-  if(chars === 0) base = G.mode === "duel"
+  if(chars === 0) base = (G.mode === "duel" || G.mode === "ffa")
     ? "Invoque um personagem do lado <b>Personagens</b> da sua mão para entrar na batalha."
     : "Invoque um personagem da sua mão para entrar na batalha.";
-  else if(cmds === 0) base = G.mode === "duel"
+  else if(cmds === 0) base = (G.mode === "duel" || G.mode === "ffa")
     ? "Sem cartas de <b>Comando</b> no lado de <b>ações</b> seus personagens não atacam. Invoque, mude o cenário ou encerre o turno para comprar."
     : "Sem cartas de <b>Comando</b> na mão seus personagens não atacam. Invoque, mude o cenário ou encerre o turno para comprar.";
   else base = "Jogue um <b>Comando</b> sobre um personagem seu para atacar ou usar a habilidade dele. Fé restante: <b>" + G.player.fe + "</b>.";
@@ -535,18 +554,14 @@ function onHandCard(idx){
     hint("Mudar o campo para <b>" + esc(d.name) + "</b> (" + d.cost + " Fé): " + mine + " personagem(ns) seu(s) e " + theirs + " do oponente ganham +3/+3." +
       (theirs > mine ? " Cuidado: isso ajuda mais o outro lado!" : ""));
   } else if(d.kind === "recoverActions"){
-    if(!ownSubmundoActions("player").length){
-      hint("<b>Bênção do Olimpo</b>: nenhuma carta de ação sua já usada no Submundo ainda. Guarde a carta. A carta não foi gasta.");
-    } else {
-      G.selectedHand = null;
-      G.pending = (typeof ONLINE !== "undefined" && ONLINE.active)
-        ? {type: "bencao-pick", handUid: inst.uid, picks: []}
-        : {type: "bencao-pick", handIdx: idx, picks: []};
-      hint("<b>Bênção do Olimpo</b> (5 Fé): escolha até 2 cartas de ação já usadas do seu Submundo para voltar à sua mão. Cancelar não gasta nada.");
-      render();
-      $("#overlay-submundo").classList.add("open");
-      return;
-    }
+    G.selectedHand = null;
+    G.pending = (typeof ONLINE !== "undefined" && ONLINE.active)
+      ? {type: "bencao-pick", handUid: inst.uid, picks: []}
+      : {type: "bencao-pick", handIdx: idx, picks: []};
+    hint("<b>Bênção do Olimpo</b> (5 Fé): escolha 2 cartas de ação do deck de ação inteiro. Cancelar não gasta nada.");
+    render();
+    $("#overlay-submundo").classList.add("open");
+    return;
   } else if(d.kind === "gloriaShield"){
     hint(G.player.gloriaShield
       ? "<b>Proteção do Olimpo</b>: já há um escudo armado na sua Glória — ele não acumula. Guarde a carta."
@@ -871,13 +886,9 @@ function doPlayBencao(){
   var inst = G.player.hand[idx];
   if(!inst || defOf(inst).kind !== "recoverActions") return;
   if(defOf(inst).cost > G.player.fe){ hint("Fé insuficiente para a <b>Bênção do Olimpo</b>."); render(); return; }
-  if(!ownSubmundoActions("player").length){
-    hint("<b>Bênção do Olimpo</b>: nenhuma carta de ação sua já usada no Submundo. A carta não foi gasta.");
-    render(); return;
-  }
   G.selectedHand = null;
   G.pending = {type: "bencao-pick", handIdx: idx, picks: []};
-  hint("<b>Bênção do Olimpo</b> (5 Fé): escolha até 2 cartas de ação já usadas do seu Submundo. Cancelar não gasta nada.");
+  hint("<b>Bênção do Olimpo</b> (5 Fé): escolha 2 cartas de ação do deck de ação inteiro. Cancelar não gasta nada.");
   render();
   $("#overlay-submundo").classList.add("open");
 }
@@ -1065,7 +1076,9 @@ function refillFe(side){
     var stolen = Math.floor(gain / 2) * p.feStealNext;
     stolen = Math.min(stolen, gain);
     p.feStealNext = 0;
-    G[other(side)].feBonusNext = (G[other(side)].feBonusNext || 0) + stolen;
+    var stealTo = (p.feStealTo && isAliveSide(p.feStealTo)) ? p.feStealTo : other(side);
+    p.feStealTo = null;
+    G[stealTo].feBonusNext = (G[stealTo].feBonusNext || 0) + stolen;
     gain -= stolen;
     logMsg("O <b>Fogo Roubado</b> de Prometeu desviou " + stolen + " de Fé desta rodada para o outro lado!");
   }
@@ -1301,13 +1314,23 @@ async function aiUseOneCommand(){
     render();
     return true;
   }
-  /* Bênção do Olimpo: traz as 2 ações usadas mais caras de volta */
+  /* Bênção do Olimpo: escolhe 2 ações do deck de ação inteiro,
+     conforme a necessidade (sem ataque na mão, pega ataque; com
+     personagem caído e campo livre, Ressurreição entra na escolha) */
   var benIdx = aiHandIdx(function(d){ return d.kind === "recoverActions" && d.cost <= G.enemy.fe; });
-  if(benIdx >= 0 && ownSubmundoActions("enemy").length >= 2){
-    var best = ownSubmundoActions("enemy").slice()
-      .sort(function(a,b){ return defOf(b).cost - defOf(a).cost; })
-      .slice(0, 2).map(function(c){ return c.uid; });
-    if(playBencao("enemy", benIdx, best)){ render(); return true; }
+  if(benIdx >= 0){
+    var myCmds = G.enemy.hand.filter(function(c){ return defOf(c).type === "comando"; }).length;
+    if(myCmds <= 2){
+      var hasAtk = G.enemy.hand.some(function(c){ return defOf(c).kind === "attack"; });
+      var picks = [];
+      if(ownSubmundoChars("enemy").length && fieldChars("enemy").length < 3)
+        picks.push("ressurreicao");
+      if(!hasAtk) picks.push("ataque-poderoso");
+      if(fieldChars("enemy").length) picks.push("furia");
+      if(picks.length < 2) picks.push("habilidade");
+      if(picks.length < 2) picks.push("ataque");
+      if(playBencao("enemy", benIdx, picks.slice(0, 2))){ render(); return true; }
+    }
   }
   /* Dissipar o Campo: se o cenário buffa mais o jogador que a máquina,
      ela retira o cenário (1 Fé) antes de qualquer outro comando */
@@ -2047,19 +2070,24 @@ document.addEventListener("click", function(ev){
     case "submundo-card":
       openCardDetail(el.getAttribute("data-def"));
       break;
+    case "bencao-pick-card": {
+      if(!G || !G.pending || G.pending.type !== "bencao-pick") break;
+      var pickId = el.getAttribute("data-def");
+      if(!COMMANDS.some(function(c){ return c.id === pickId; })) break;
+      var picks = G.pending.picks || (G.pending.picks = []);
+      if(picks.length < 2) picks.push(pickId);
+      render();
+      break;
+    }
+    case "bencao-unpick": {
+      if(!G || !G.pending || G.pending.type !== "bencao-pick") break;
+      var unIdx = parseInt(el.getAttribute("data-idx"), 10);
+      if(G.pending.picks && G.pending.picks[unIdx] !== undefined)
+        G.pending.picks.splice(unIdx, 1);
+      render();
+      break;
+    }
     case "submundo-pick": {
-      if(G && G.pending && G.pending.type === "bencao-pick"){
-        if(el.getAttribute("data-side") === "enemy") break;
-        var bUid = parseInt(el.getAttribute("data-uid"), 10);
-        var bCard = (G.player.submundo || []).filter(function(c){ return c.uid === bUid; })[0];
-        if(!bCard || defOf(bCard).type !== "comando") break;
-        var picks = G.pending.picks || (G.pending.picks = []);
-        var at = picks.indexOf(bUid);
-        if(at >= 0) picks.splice(at, 1);
-        else if(picks.length < 2) picks.push(bUid);
-        render();
-        break;
-      }
       if(!G || !G.pending ||
          (G.pending.type !== "ability-submundo" && G.pending.type !== "command-submundo")) break;
       var pickUid = parseInt(el.getAttribute("data-uid"), 10);
@@ -2166,7 +2194,7 @@ document.addEventListener("click", function(ev){
       if(!G || !G.pending || G.pending.type !== "bencao-pick") break;
       var bPicks = (G.pending.picks || []).slice();
       var bIdx = G.pending.handIdx;
-      if(!bPicks.length) break;
+      if(bPicks.length !== 2) break;
       $("#overlay-submundo").classList.remove("open");
       clearSelection();
       if(!playBencao("player", bIdx, bPicks))

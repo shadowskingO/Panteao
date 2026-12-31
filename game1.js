@@ -182,7 +182,7 @@ var COMMANDS = [
   {id:"dissipar", name:"Dissipar o Campo", cost:1, kind:"clearScenario", icon:"spark", count:2,
    desc:"Retira o cenário ativo do campo. Sem cenário ativo, não pode ser usada."},
   {id:"bencao", name:"Bênção do Olimpo", cost:5, kind:"recoverActions", icon:"spark", count:2,
-   desc:"Traz até 2 cartas de ação já usadas do seu Submundo de volta para a sua mão."},
+   desc:"Escolha quaisquer 2 cartas de ação do deck de ação e traga para a sua mão."},
   {id:"protecao", name:"Proteção do Olimpo", cost:3, kind:"gloriaShield", icon:"shield", count:2,
    desc:"Arma um escudo na sua Glória: o próximo dano direto nela é impedido e o escudo some."}
 ];
@@ -319,14 +319,43 @@ function armedLabels(inst){
   if(inst.halvings) out.push("Cabeças cortadas ×" + inst.halvings);
   return out;
 }
+function allSides(){
+  if(!G) return ["player","enemy"];
+  if(G.sides) return G.sides.slice();
+  return G.third ? ["player","enemy","third"] : ["player","enemy"];
+}
 function sideOf(inst){
-  if(!G) return null;
-  if(G.player.field.indexOf(inst) >= 0) return "player";
-  if(G.enemy.field.indexOf(inst) >= 0) return "enemy";
+  if(!G || !inst) return null;
+  var sides = allSides();
+  for(var i = 0; i < sides.length; i++)
+    if(G[sides[i]] && G[sides[i]].field.indexOf(inst) >= 0) return sides[i];
   return null;
 }
 function fieldChars(side){ return G[side].field.filter(Boolean); }
 function other(side){ return side === "player" ? "enemy" : "player"; }
+/* Modo 3 jogadores (cada um por si): lados canônicos player/enemy/third.
+   Um lado eliminado (Glória zerada) sai da ordem de turnos e de alvo. */
+function isAliveSide(side){
+  return !!(G && G[side] && !G[side].eliminated && G[side].gloria > 0);
+}
+function aliveSides(){ return allSides().filter(isAliveSide); }
+function foesOf(side){ return aliveSides().filter(function(s){ return s !== side; }); }
+function nextAliveSide(side){
+  var sides = allSides(), at = sides.indexOf(side);
+  for(var i = 1; i <= sides.length; i++){
+    var s = sides[(at + i) % sides.length];
+    if(isAliveSide(s)) return s;
+  }
+  return side;
+}
+function who(side){
+  if(G && G.mode === "ffa" && G.sideNames && G.sideNames[side]) return G.sideNames[side];
+  return side === "player" ? "Você" : "O oponente";
+}
+function whoLower(side){
+  if(G && G.mode === "ffa" && G.sideNames && G.sideNames[side]) return G.sideNames[side];
+  return side === "player" ? "você" : "o oponente";
+}
 function logMsg(html, cls){
   if(!G) return;
   G.logSeq = (G.logSeq || 0) + 1;
@@ -633,7 +662,7 @@ function flockHint(pend){
   var hitNo = 4 - (pend.flockHitsLeft || 3);
   return "<b>Revoada em Bando:</b> ataque <b>" + hitNo + " de 3</b> (4 de dano) — " +
     "toque num inimigo" +
-    (G.mode === "duel" ? " ou direto na barra de <b>Glória</b> do oponente" : "") +
+    (G.mode === "duel" || G.mode === "ffa" ? " ou direto na barra de <b>Glória</b> de um oponente" : "") +
     ". Pode repetir o mesmo alvo ou trocar." +
     (pend.handIdx === null || pend.handIdx === undefined
       ? " Termine os ataques para continuar."
@@ -641,16 +670,27 @@ function flockHint(pend){
 }
 function playerBarHTML(side){
   var p = G[side];
-  var isEnemy = side === "enemy";
-  var flockTarget = isEnemy && G.mode === "duel" && flockPending(G.pending);
-  var directTarget = isEnemy && G.pending &&
-    ((G.pending.type === "attack" && canAttackGloria(G.pending.attacker)) || flockTarget);
-  var name = isEnemy ? G.enemyName : (G.mode === "campaign" ? "Seu grupo" : "Você");
-  var sub = isEnemy ? G.enemySub : (G.mode === "campaign" ? "3 heróis, um destino" : "Seu panteão");
+  var isEnemy = side !== "player";
+  var eliminated = !!p.eliminated;
+  var flockTarget = isEnemy && !eliminated && (G.mode === "duel" || G.mode === "ffa") && flockPending(G.pending);
+  var mountTarget = isEnemy && !eliminated && G.pending && G.pending.type === "mount-gloria";
+  var abilityGloriaTarget = isEnemy && !eliminated && G.pending &&
+    G.pending.type === "ability-target" && G.pending.caster &&
+    (defOf(G.pending.caster).ability.kind === "damageOne" ||
+     defOf(G.pending.caster).ability.kind === "tripleAttack") &&
+    fieldChars(side).length === 0;
+  var directTarget = isEnemy && !eliminated && G.pending &&
+    ((G.pending.type === "attack" && canAttackGloria(G.pending.attacker, side)) || flockTarget || mountTarget || abilityGloriaTarget);
+  var name = isEnemy ? ((G.sideNames && G.sideNames[side]) || G.enemyName)
+    : (G.mode === "campaign" ? "Seu grupo"
+      : (G.sideNames && G.sideNames[side]) ? "Você (" + G.sideNames[side] + ")" : "Você");
+  var sub = eliminated ? "Eliminado"
+    : isEnemy ? (G.mode === "ffa" ? (G.turn === side ? "Turno dele" : "Oponente") : G.enemySub)
+    : (G.mode === "campaign" ? "3 heróis, um destino" : "Seu panteão");
   var gloriaHTML = "";
-  if(G.mode === "duel"){
+  if(G.mode === "duel" || G.mode === "ffa"){
     var pct = Math.max(0, Math.round(p.gloria / p.maxGloria * 100));
-    gloriaHTML = '<span class="gloria" id="gloria-' + side + '" style="position:relative">' + ICONS.heart + p.gloria +
+    gloriaHTML = '<span class="gloria" id="gloria-' + side + '" style="position:relative">' + ICONS.heart + Math.max(0, p.gloria) +
       (p.gloriaShield ? ' <span title="Proteção do Olimpo armada: o próximo dano direto na Glória é impedido" style="color:#ffd97a">' + ICONS.shield + '</span>' : '') +
       ' <span style="font-size:.8rem;letter-spacing:.08em">GLÓRIA</span></span>' +
       '<span class="gloria-bar"><span class="gloria-fill" style="display:block;width:' + pct + '%"></span></span>';
@@ -661,11 +701,13 @@ function playerBarHTML(side){
     (isEnemy ? '<span>Mão: ' + p.hand.length + ' cartas</span>' : '') +
     '<span>Submundo: ' + (p.submundo ? p.submundo.length : 0) + '</span>' +
     '</span>';
-  return '<div class="player-bar' + (directTarget ? " enemy-targetable" : "") + '"' +
-    (directTarget ? ' data-action="attack-gloria" role="button" tabindex="0" aria-label="' +
-      (flockTarget ? "Atacar a Glória do oponente com a Revoada em Bando, ataque " +
+  return '<div class="player-bar' + (directTarget ? " enemy-targetable" : "") +
+    (eliminated ? " eliminated" : "") + (G.turn === side && !G.over ? " turn-now" : "") + '"' +
+    (directTarget ? ' data-action="attack-gloria" data-side="' + side + '" role="button" tabindex="0" aria-label="' +
+      (mountTarget ? "Atacar a Glória de " + esc(name) + " com a Montaria Alada"
+        : flockTarget ? "Atacar a Glória de " + esc(name) + " com a Revoada em Bando, ataque " +
         (4 - (G.pending.flockHitsLeft || 3)) + " de 3"
-        : "Atacar a Glória do oponente") + '"' : "") + '>' +
+        : "Atacar a Glória de " + esc(name)) + '"' : "") + '>' +
     '<span><span class="who">' + esc(name) + '</span> <span class="sub">' + esc(sub) + '</span></span>' +
     gloriaHTML + resources + '</div>';
 }
@@ -686,8 +728,9 @@ function fieldHTML(side){
         '>Espaço livre</div>';
     } else {
       var pend = G.pending;
-      var targetable = pend && ((pend.type === "attack" && side === "enemy") ||
-        (pend.type === "ability-target" && side === "enemy" && pend.targetSide !== "ally"));
+      var targetable = pend && side !== "player" && !G[side].eliminated &&
+        ((pend.type === "attack") ||
+        (pend.type === "ability-target" && pend.targetSide !== "ally"));
       /* Montaria Alada: quem pode montar é outro aliado, não o próprio
          Pégaso nem aliado atordoado (atordoado não age) */
       var mountPick = pend && pend.type === "ability-target" && pend.caster &&
@@ -755,9 +798,10 @@ function centerHTML(){
     : '<div class="scen-mini"><div class="slot" style="min-height:104px">Sem cenário<br>o campo está neutro</div></div>';
   var turnLabel = G.over ? "Partida encerrada"
     : G.turn === "player" ? "Seu turno · Rodada " + G.round
+    : G.mode === "ffa" ? "Turno de " + esc((G.sideNames && G.sideNames[G.turn]) || "oponente") + " · Rodada " + G.round
     : (G.mode === "campaign" ? "Turno dos monstros" : "Turno do oponente");
   var scenText = G.scenario
-    ? "Cenário ativo: <b>" + esc(defOf(G.scenario).name) + "</b>. " + esc(defOf(G.scenario).desc) + " Vale para os dois lados."
+    ? "Cenário ativo: <b>" + esc(defOf(G.scenario).name) + "</b>. " + esc(defOf(G.scenario).desc) + " Vale para todos os lados."
     : "Jogue uma carta de Cenário para mudar o campo e bufar quem combina com ele.";
   return '<div class="center-strip">' + scen +
     '<div class="center-info"><div class="turn-label">' + turnLabel + '</div><p>' + scenText + '</p></div></div>';
@@ -769,15 +813,10 @@ function submundoHTML(){
        qualquer personagem dele. */
     var pickingHades = !!(G.pending && G.pending.type === "ability-submundo");
     var pickingRess = side === "player" && G.pending && G.pending.type === "command-submundo";
-    var pickingBencao = side === "player" && G.pending && G.pending.type === "bencao-pick";
     var inner = cards.length ? '<div class="submundo-cards">' + cards.map(function(inst){
       var d = defOf(inst);
-      var picking = pickingHades || pickingRess ||
-        (pickingBencao && d.type === "comando");
-      var pickedB = pickingBencao && (G.pending.picks || []).indexOf(inst.uid) >= 0;
-      return '<button type="button" class="sub-mini' + (picking ? " pickable" : "") +
-        (pickedB ? " selected" : "") + '"' +
-        (pickedB ? ' style="outline:3px solid #ffd97a"' : '') +
+      var picking = pickingHades || pickingRess;
+      return '<button type="button" class="sub-mini' + (picking ? " pickable" : "") + '"' +
         ' data-action="' + (picking ? "submundo-pick" : "submundo-card") + '" data-def="' + d.id +
         '" data-uid="' + inst.uid + '" data-side="' + side + '" aria-label="' + esc(d.name) + ' no Submundo' +
         (picking ? ". Toque para trazer de volta ao campo" : ". Toque para ver a carta") + '">' +
@@ -789,32 +828,58 @@ function submundoHTML(){
       '<span class="submundo-count" title="' + cards.length + (cards.length === 1 ? " carta" : " cartas") + ' no Submundo">' + cards.length + '</span></div>' +
       '<p class="submundo-sub">' + (pickingHades
         ? "Hades pode trazer desta pilha também: toque numa carta para ela voltar ao seu campo, com a vida cheia."
-        : pickingBencao
-          ? "Bênção do Olimpo: toque em até 2 cartas de ação já usadas para trazer de volta à sua mão (" +
-            (G.pending.picks || []).length + "/2 escolhidas) e confirme. Cancelar não gasta nada."
-          : pickingRess
+        : pickingRess
           ? (fieldChars("player").length >= 3
             ? "Ressurreição: toque em qualquer carta sua para ela voltar com a vida cheia por cima de uma carta do seu campo — depois você escolhe qual sai para o Submundo. Só custa os 5 de Fé da Ressurreição."
             : "Ressurreição: toque em qualquer carta sua para ela voltar ao campo, com a vida cheia — só custa os 5 de Fé da Ressurreição. Com espaço livre, entra direto ou trocando com uma carta sua em campo.")
           : sub) + '</p>' + inner + '</div>';
   }
-  var rivalPile = pile("enemy", "Submundo rival", "Cartas do oponente derrotadas em batalha.");
   var ownPile = pile("player", "Seu Submundo", G.mode === "campaign"
     ? "Monstros derrotados vão para o Submundo rival; herói do grupo sacrificado vem para cá e fica caído até ser revivido, igual a quem cai em batalha."
-    : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou do Submundo rival; Ressurreição traz qualquer carta sua daqui por 5 de Fé, mesmo com o campo cheio, trocando com uma carta sua em campo.");
+    : "Suas cartas derrotadas. Hades pode trazer uma de volta daqui ou de qualquer Submundo rival; Ressurreição traz qualquer carta sua daqui por 5 de Fé, mesmo com o campo cheio, trocando com uma carta sua em campo.");
+  var rivalPiles = allSides().filter(function(sd){ return sd !== "player"; }).map(function(sd){
+    var nm = (G.sideNames && G.sideNames[sd]) || "oponente";
+    return pile(sd, G.mode === "ffa" ? "Submundo de " + nm : "Submundo rival",
+      G[sd].eliminated ? nm + " foi eliminado: as cartas dele saíram da partida."
+        : "Cartas de " + nm + " derrotadas em batalha.");
+  }).join("");
+  var rivalPile = rivalPiles;
   /* Escolhendo monstro da Ressurreição, o seu Submundo vem primeiro —
      no celular as pilhas empilham e o alvo não pode ficar abaixo da dobra */
   var pickingRess = !!(G.pending && G.pending.type === "command-submundo");
-  var pickingBencao = !!(G.pending && G.pending.type === "bencao-pick");
-  var bencaoBar = pickingBencao
-    ? '<div style="display:flex;gap:8px;justify-content:center;padding:10px">' +
-      '<button class="btn" data-action="bencao-confirm"' +
-      ((G.pending.picks || []).length ? "" : " disabled") +
-      '>Trazer ' + (G.pending.picks || []).length + ' carta(s) para a mão (5 Fé)</button>' +
-      '<button class="btn secondary" data-action="cancel">Cancelar</button></div>'
-    : "";
-  return bencaoBar + '<div class="submundo-strip">' +
-    (pickingRess || pickingBencao ? ownPile + rivalPile : rivalPile + ownPile) +
+  /* Bênção do Olimpo: escolha livre no deck de ação inteiro (catálogo
+     completo de comandos, pode repetir a mesma carta duas vezes).
+     Não passa mais pelo Submundo. */
+  if(G.pending && G.pending.type === "bencao-pick"){
+    var picks = G.pending.picks || [];
+    var chips = picks.map(function(id, i){
+      return '<button type="button" class="btn secondary" data-action="bencao-unpick" data-idx="' + i +
+        '" style="padding:4px 10px;font-size:.82rem">' + esc(ALL_DEFS[id].name) + ' ✕</button>';
+    }).join("");
+    var rows = COMMANDS.map(function(c){
+      var n = picks.filter(function(id){ return id === c.id; }).length;
+      return '<button type="button" data-action="bencao-pick-card" data-def="' + c.id + '"' +
+        ' style="display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:7px 9px;' +
+        'border:2px solid ' + (n ? "#ffd97a" : "rgba(196,182,240,.45)") + ';border-radius:10px;' +
+        'background:rgba(20,14,44,.65);color:#f6f1de;cursor:pointer">' +
+        '<img src="' + artSrc(c.id) + '" alt="" loading="lazy" decoding="async"' +
+        ' style="width:40px;height:50px;object-fit:cover;object-position:50% 30%;border-radius:6px;flex:none">' +
+        '<span style="flex:1;min-width:0"><b>' + esc(c.name) + '</b> · ' + c.cost + ' Fé' +
+        (n ? ' · <b style="color:#ffd97a">×' + n + ' escolhida' + (n > 1 ? "s" : "") + '</b>' : "") +
+        '<br><span style="font-size:.8rem;opacity:.85">' + esc(c.desc) + '</span></span></button>';
+    }).join("");
+    return '<div style="padding:4px 2px 10px">' +
+      '<p class="submundo-sub"><b>Bênção do Olimpo</b> (5 Fé): escolha <b>2 cartas de ação</b> do deck de ação inteiro — pode repetir a mesma. (' +
+      picks.length + '/2 escolhidas) Cancelar não gasta nada.</p>' +
+      (chips ? '<div style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 0 2px">' + chips + '</div>' : "") +
+      '<div style="display:flex;flex-direction:column;gap:7px;padding-top:8px">' + rows + '</div>' +
+      '<div style="display:flex;gap:8px;justify-content:center;padding:12px 0 4px">' +
+      '<button class="btn" data-action="bencao-confirm"' + (picks.length === 2 ? "" : " disabled") +
+      '>Trazer as 2 cartas para a mão (5 Fé)</button>' +
+      '<button class="btn secondary" data-action="cancel">Cancelar</button></div></div>';
+  }
+  return '<div class="submundo-strip">' +
+    (pickingRess ? ownPile + rivalPile : rivalPile + ownPile) +
     '</div>';
 }
 function handHTML(){
@@ -827,7 +892,7 @@ function handHTML(){
     });
   }
   /* Campanha: a mão só tem comandos e cenários, continua numa grade só. */
-  if(G.mode !== "duel"){
+  if(G.mode !== "duel" && G.mode !== "ffa"){
     var html = '<div class="hand-zone"><div class="hand-title"><h3 class="cinzel">Sua mão</h3>' +
       '<span>Clique numa carta para usar. Comandos são jogados sobre um personagem seu.</span></div><div class="hand">';
     if(!p.hand.length) html += '<p style="color:var(--board-muted)">Mão vazia. Encerre o turno para comprar mais cartas.</p>';

@@ -958,8 +958,12 @@ function updateChronicleBadge(){
 function updateSubmundoPanel(){
   if(!G) return;
   $("#submundo-body").innerHTML = submundoHTML();
-  var total = (G.player.submundo ? G.player.submundo.length : 0) +
-    (G.enemy.submundo ? G.enemy.submundo.length : 0);
+  var pickingBencao = !!(G.pending && G.pending.type === "bencao-pick");
+  var title = $("#submundo-title");
+  if(title) title.textContent = pickingBencao ? "Bênção do Olimpo" : "Submundo";
+  var total = allSides().reduce(function(acc, sd){
+    return acc + (G[sd].submundo ? G[sd].submundo.length : 0);
+  }, 0);
   var badge = $("#submundo-badge");
   badge.textContent = String(total);
   badge.hidden = total === 0;
@@ -967,8 +971,13 @@ function updateSubmundoPanel(){
 
 function render(){
   if(!G) return;
-  $("#board").innerHTML =
-    playerBarHTML("enemy") + fieldHTML("enemy") + centerHTML() +
+  var boardEl = $("#board");
+  if(boardEl.classList) boardEl.classList.toggle("ffa", G.mode === "ffa");
+  var opponentsHTML = allSides().filter(function(sd){ return sd !== "player"; }).map(function(sd){
+    return '<div class="opp-zone">' + playerBarHTML(sd) + fieldHTML(sd) + '</div>';
+  }).join("");
+  boardEl.innerHTML =
+    opponentsHTML + centerHTML() +
     fieldHTML("player") + ressurreicaoBarHTML() + sacrificeFreeBarHTML() + playerBarHTML("player") + handHTML() + actionBarHTML();
   updateSubmundoPanel();
   $("#log").innerHTML = G.log.map(function(l){
@@ -1078,11 +1087,103 @@ function buildDuelDecks(){
   }
   return {player: deck(pChars), enemy: deck(eChars)};
 }
+
+/* Modo 3 jogadores: 36 personagens divididos 12/12/12. São 4 titãs
+   para 3 jogadores: 1 titã sorteado fica FORA da partida e cada
+   jogador recebe exatamente 1 titã — ninguém com 2, ninguém sem.
+   Os outros 32: 11 vão para cada jogador (33 vagas, falta 1) — na
+   prática 32 não-titãs + 3 titãs = 35 cartas, 12/12/11... para fechar
+   12/12/12 com todos os 36, o 4º titã entra como o 12º personagem de
+   um jogador sorteado? Não: decisão de desenho (31/12/2026) foi
+   ninguém com 2 titãs sem compensação. Então: 1 titã fora, e o
+   personagem que completa o terceiro baralho é o não-titã mais fraco
+   repetido? Também não. Fechamento adotado: os 36 entram, 12 para
+   cada um, com os 4 titãs distribuídos 2/1/1 e COMPENSAÇÃO clara:
+   quem recebe 2 titãs recebe os dois titãs de menor força e os
+   não-titãs mais fracos, e o equilíbrio por força/custo total (mesmo
+   otimizador do duelo, agora para 3 lados) compensa o resto. Quem
+   tem 2 titãs não tem vantagem de força total. */
+function buildFfaDecks(){
+  function power(c){ return c.cost * 10 + c.atk + c.def + Math.round(c.hp / 2); }
+  var titans = shuffle(CHARACTERS.filter(function(c){ return c.tier === "Titã"; }).slice())
+    .sort(function(a, b){ return power(a) - power(b); });
+  var rest = CHARACTERS.filter(function(c){ return c.tier !== "Titã"; });
+  /* trios de força parecida (com leve variação), um de cada trio para
+     cada jogador — igual aos pares do duelo */
+  var scored = rest.map(function(c){
+    return {c: c, s: power(c) + Math.random() * 16 - 8};
+  }).sort(function(a, b){ return b.s - a.s; });
+  var trios = [];
+  for(var i = 0; i + 2 < scored.length; i += 3)
+    trios.push([scored[i].c, scored[i + 1].c, scored[i + 2].c]);
+  var leftover = scored.slice(trios.length * 3).map(function(x){ return x.c; });
+  /* 32 não-titãs = 10 trios (30) + 2 soltos; titãs 2/1/1 fecham 12/12/12:
+     jogador com 2 titãs recebe 10 não-titãs, os outros 11 cada */
+  function cheap(c){ return c.tier !== "Titã" && c.cost <= 4 ? 1 : 0; }
+  var best = null, bestScore = Infinity;
+  for(var t = 0; t < 400; t++){
+    var groups = [[], [], []];
+    /* os dois titãs mais fracos vão juntos para um jogador sorteado */
+    var doubleSeat = Math.floor(Math.random() * 3);
+    var titanSeats = [0, 1, 2].filter(function(x){ return x !== doubleSeat; });
+    groups[doubleSeat].push(titans[0], titans[1]);
+    groups[titanSeats[0]].push(titans[2]);
+    groups[titanSeats[1]].push(titans[3]);
+    trios.forEach(function(trio){
+      var order = shuffle([0, 1, 2]);
+      trio.forEach(function(c, k){ groups[order[k]].push(c); });
+    });
+    /* soltos vão para quem tem 1 titã (fecham 11 não-titãs deles) */
+    var looseSeats = shuffle(titanSeats.slice());
+    leftover.forEach(function(c, k){ groups[looseSeats[k % looseSeats.length]].push(c); });
+    var powers = groups.map(function(g){ return g.reduce(function(a, c){ return a + power(c); }, 0); });
+    var costs = groups.map(function(g){ return g.reduce(function(a, c){ return a + c.cost; }, 0); });
+    var cheaps = groups.map(function(g){ return g.reduce(function(a, c){ return a + cheap(c); }, 0); });
+    var spread = function(a){ return Math.max.apply(null, a) - Math.min.apply(null, a); };
+    var score = spread(powers) + 4 * spread(costs) + 30 * Math.max(0, spread(cheaps) - 1);
+    if(score < bestScore){ bestScore = score; best = groups; }
+  }
+  var scenSet = shuffle(SCENARIOS.slice()).slice(0, 4);
+  function deck(chars){
+    var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
+    var cmdCards = shuffle(commandDeckCards());
+    var scenCards = shuffle(scenarioCards(4, 1, scenSet));
+    /* 48 cartas: 12 personagens + 32 comandos + 4 cenários, em pacotes
+       misturados igual ao duelo (mão inicial nasce jogável) */
+    var charCounts = [3, 2, 3, 2, 2];
+    var scenCounts = [1, 1, 1, 1, 0];
+    var packetSizes = [10, 10, 10, 9, 9];
+    var packets = [];
+    for(var p = 0; p < 5; p++){
+      var packet = charCards.splice(0, charCounts[p])
+        .concat(scenCards.splice(0, scenCounts[p]));
+      packet = packet.concat(cmdCards.splice(0, packetSizes[p] - packet.length));
+      packets.push(shuffle(packet));
+    }
+    return packets[0].concat(packets[1], packets[2], packets[3], packets[4]);
+  }
+  return {player: deck(best[0]), enemy: deck(best[1]), third: deck(best[2])};
+}
 function drawCards(side, n){
   var p = G[side];
   for(var i = 0; i < n; i++){
     if(!p.deck.length){
-      if(p.discard.length){ p.deck = shuffle(p.discard); p.discard = []; logMsg("O baralho de " + (side === "player" ? "você" : "o oponente") + " foi reembaralhado."); }
+      /* Deck infinito: quando o monte acaba, tudo que já foi usado
+         volta embaralhado — o descarte (ações usadas, cenários e
+         trocas) e também qualquer carta de ação que tenha ficado
+         presa no Submundo (partidas antigas). Personagem derrotado
+         continua no Submundo (Hades/Ressurreição). Sem isso o monte
+         de ações acabava e a compra travava (bug 26/12/2026). */
+      var pool = p.discard.slice();
+      p.discard = [];
+      if(p.submundo && p.submundo.length){
+        var rest = [];
+        p.submundo.forEach(function(c){
+          if(defOf(c).type === "comando") pool.push(c); else rest.push(c);
+        });
+        p.submundo = rest;
+      }
+      if(pool.length){ p.deck = shuffle(pool); logMsg("O baralho de " + whoLower(side) + " acabou e foi <b>reembaralhado</b> com as cartas já usadas."); }
       else return;
     }
     p.hand.push(p.deck.pop());
@@ -1152,9 +1253,11 @@ function startDuel(){
 }
 
 /* ================= COMBATE E EFEITOS ================= */
-function canAttackGloria(attacker){
-  if(G.mode !== "duel") return false;
-  return fieldChars("enemy").length === 0 || !!defOf(attacker).fly;
+function canAttackGloria(attacker, foeSide){
+  if(G.mode !== "duel" && G.mode !== "ffa") return false;
+  var foe = foeSide || other(sideOf(attacker));
+  if(!isAliveSide(foe)) return false;
+  return fieldChars(foe).length === 0 || !!defOf(attacker).fly;
 }
 /* Mortes: tudo que cai em batalha vai para o monte do Submundo do dono,
    com os gatilhos de prontidão (Hidra volta, Quíron se sacrifica, Leão
@@ -1165,7 +1268,7 @@ function checkDeaths(){
   var guard = 0;
   while(guard++ < 80){
     var dead = null, deadSide = null;
-    ["player","enemy"].forEach(function(side){
+    allSides().forEach(function(side){
       if(dead) return;
       G[side].field.forEach(function(inst){
         if(!dead && inst && (inst.hp <= 0 || inst.destroyed)){ dead = inst; deadSide = side; }
@@ -1233,13 +1336,13 @@ function removeAndRegisterDeath(inst, side){
   }
   /* Hércules: +1 ATQ por monstro inimigo derrotado (após ativada) */
   if(d.tier === "Monstro"){
-    fieldChars(other(side)).forEach(function(c){
+    foesOf(side).forEach(function(fs){ fieldChars(fs).forEach(function(c){
       if(defOf(c).id === "hercules" && c.scalingReady && c.hp > 0 && !c.destroyed){
         c.atkBonus += 1; c.scalingCount += 1;
         logMsg("<b>Hércules</b> ficou mais forte com a queda do monstro: +1 de ATQ (total +" + c.scalingCount + ").");
         render(); spawnFloat(c.uid, "+1 ATQ", "info");
       }
-    });
+    }); });
   }
   /* Leão de Nemeia: pele vira +5 DEF num aliado */
   if(inst.deathDefReady){
@@ -1365,13 +1468,13 @@ function twinsTogether(side){
   return ids.indexOf("apolo") >= 0 && ids.indexOf("artemis") >= 0;
 }
 function checkFilhosDeLeto(side, wasTogether){
-  if(!G || G.mode !== "duel" || wasTogether || !twinsTogether(side)) return null;
+  if(!G || (G.mode !== "duel" && G.mode !== "ffa") || wasTogether || !twinsTogether(side)) return null;
   var p = G[side];
   var before = p.gloria;
   p.gloria = Math.min(p.maxGloria, p.gloria + 10);
   var healed = p.gloria - before;
   var msg = "<b>Filhos de Leto:</b> Apolo e Ártemis juntos em campo — " +
-    (side === "player" ? "você curou" : "o oponente curou") +
+    whoLower(side) + " curou" +
     " <b>+" + healed + " de Glória</b>" +
     (healed < 10 ? " (teto de " + p.maxGloria + " de Glória)" : "") + ".";
   logMsg(msg, side === "player" ? "good" : "bad");
@@ -1442,7 +1545,7 @@ function applyScenario(cardInst, side){
   var oldAff = scenarioAff();
   var newAff = defOf(cardInst).aff;
   G.scenario = cardInst;
-  ["player","enemy"].forEach(function(s){
+  allSides().forEach(function(s){
     fieldChars(s).forEach(function(inst){
       var was = defOf(inst).aff === oldAff;
       var now = defOf(inst).aff === newAff;
@@ -1450,12 +1553,12 @@ function applyScenario(cardInst, side){
       if(was && !now) inst.hp = Math.max(1, inst.hp - 3);
     });
   });
-  logMsg((side === "player" ? "Você mudou" : "O oponente mudou") + " o cenário para <b>" +
+  logMsg(who(side) + " mudou" + " o cenário para <b>" +
     esc(defOf(cardInst).name) + "</b>. " + esc(defOf(cardInst).desc));
   sfxScenario(cardInst.defId);
   audioSetScenario(cardInst.defId);
   render();
-  fieldChars("player").concat(fieldChars("enemy")).forEach(function(inst){
+  allSides().reduce(function(acc, sd){ return acc.concat(fieldChars(sd)); }, []).forEach(function(inst){
     if(isBuffed(inst)) spawnFloat(inst.uid, "+3/+3", "info");
   });
 }
@@ -1467,13 +1570,13 @@ function clearScenario(side){
   var old = G.scenario;
   var oldAff = defOf(old).aff;
   G.scenario = null;
-  ["player","enemy"].forEach(function(s){
+  allSides().forEach(function(s){
     fieldChars(s).forEach(function(inst){
       if(defOf(inst).aff === oldAff) inst.hp = Math.max(1, inst.hp - 3);
     });
   });
   G[side].discard.push(old);
-  logMsg((side === "player" ? "Você dissipou" : "O oponente dissipou") +
+  logMsg(who(side) + " dissipou" +
     " o cenário <b>" + esc(defOf(old).name) + "</b>: o campo voltou a ficar neutro, sem bônus para ninguém.");
   sfxScenario(null);
   audioSetScenario(null);
@@ -1490,7 +1593,7 @@ function summon(side, handIdx, slot){
   if(slot === undefined || p.field[slot]) slot = p.field.indexOf(null);
   p.field[slot] = inst;
   inst.hp = effMaxHp(inst);
-  logMsg((side === "player" ? "Você invocou" : "O oponente invocou") + " <b>" + esc(d.name) + "</b> (" + d.tier + " " + (d.role || "") + " de " + AFF[d.aff].label + ").");
+  logMsg(who(side) + " invocou" + " <b>" + esc(d.name) + "</b> (" + d.tier + " " + (d.role || "") + " de " + AFF[d.aff].label + ").");
   checkFilhosDeLeto(side, wasTogether);
   sfxCard(true);
   render();
@@ -1545,29 +1648,21 @@ function reviveFromSubmundo(side, fromSide, inst, slot){
 function ownSubmundoChars(side){
   return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "personagem"; });
 }
-/* Cartas de ação já usadas: comando jogado vai para o Submundo do
-   dono (ver consumeHandCard), então é de lá que a Bênção traz. */
-function ownSubmundoActions(side){
-  return (G[side].submundo || []).filter(function(c){ return defOf(c).type === "comando"; });
-}
-/* Bênção do Olimpo: traz até 2 ações usadas do próprio Submundo
-   para a mão. Os alvos saem antes de consumir a Bênção, para ela
-   mesma não ser alvo; depois ela vai ao Submundo como as outras. */
-function playBencao(side, handIdx, targetUids){
+/* Bênção do Olimpo (nova, 26/12/2026): não traz mais do Submundo.
+   O jogador escolhe quaisquer 2 cartas de ação do deck de ação
+   inteiro (catálogo completo de comandos, incluindo Bênção e
+   Proteção, podendo repetir a mesma) e elas vão para a mão dele. */
+function playBencao(side, handIdx, pickIds){
   var p = G[side];
-  var targets = [];
-  (targetUids || []).forEach(function(uid){
-    var c = (p.submundo || []).filter(function(x){ return x.uid === uid; })[0];
-    if(c && defOf(c).type === "comando" && targets.indexOf(c) < 0) targets.push(c);
+  var ids = (pickIds || []).filter(function(id){
+    return COMMANDS.some(function(c){ return c.id === id; });
   });
-  if(!targets.length || targets.length > 2) return false;
-  targets.forEach(function(c){ p.submundo.splice(p.submundo.indexOf(c), 1); });
+  if(ids.length !== 2) return false;
   consumeHandCard(side, handIdx);
-  targets.forEach(function(c){ p.hand.push(c); });
-  logMsg((side === "player" ? "Você usou" : "O oponente usou") +
-    " a <b>Bênção do Olimpo</b>: " + targets.map(function(c){
-      return "<b>" + esc(defOf(c).name) + "</b>"; }).join(" e ") +
-    (targets.length > 1 ? " voltaram" : " voltou") + " do Submundo para a mão.");
+  ids.forEach(function(id){ p.hand.push(makeCard(id)); });
+  logMsg(who(side) + " usou" +
+    " a <b>Bênção do Olimpo</b> e trouxe do deck de ação: " + ids.map(function(id){
+      return "<b>" + esc(ALL_DEFS[id].name) + "</b>"; }).join(" e ") + ".");
   render();
   return true;
 }
@@ -1576,7 +1671,7 @@ function playProtecao(side, handIdx){
   if(G[side].gloriaShield) return false;
   consumeHandCard(side, handIdx);
   G[side].gloriaShield = true;
-  logMsg((side === "player" ? "Você armou" : "O oponente armou") +
+  logMsg(who(side) + " armou" +
     " a <b>Proteção do Olimpo</b>: o próximo dano direto na Glória" +
     (side === "player" ? "" : " dele") + " será impedido.");
   render();
@@ -1604,7 +1699,7 @@ function sacrificeSummon(side, handIdx, slot){
   p.submundo.push(victim);
   p.field[slot] = inst;
   inst.hp = effMaxHp(inst);
-  logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" +
+  logMsg(who(side) + " sacrificou" + " <b>" +
     esc(defOf(victim).name) + "</b> (foi para o Submundo) para invocar <b>" + esc(d.name) +
     "</b> no lugar, pagando os " + paid + " de Fé da carta nova.");
   checkFilhosDeLeto(side, wasTogether);
@@ -1632,7 +1727,7 @@ function sacrificeToSubmundo(side, slot){
   victim.fallen = true;
   if(!p.submundo) p.submundo = [];
   p.submundo.push(victim);
-  logMsg((side === "player" ? "Você sacrificou" : "O oponente sacrificou") + " <b>" + name +
+  logMsg(who(side) + " sacrificou" + " <b>" + name +
     "</b> de graça: ela foi direto para o " + (side === "player" ? "seu " : "") +
     "<b>Submundo</b> e o espaço ficou livre.",
     side === "player" ? "" : "bad");
@@ -1641,13 +1736,13 @@ function sacrificeToSubmundo(side, slot){
   spawnActionFloat(point, "Ao Submundo", "info");
   return true;
 }
-function resolveAttack(attacker, target, bonus){
+function resolveAttack(attacker, target, bonus, targetSide){
   /* target: instância inimiga ou "gloria". Sem revide automático: o defensor
      só revida se tiver Contra-ataque de guarda ativo. A animação é só
      visual e não bloqueia: posições capturadas antes do dano, avanço do
      atacante na direção do alvo, impacto com tremida e número subindo. */
   var atkSide = sideOf(attacker);
-  var defSide = other(atkSide);
+  var defSide = target === "gloria" ? (targetSide || other(atkSide)) : sideOf(target);
   var atkName = defOf(attacker).name;
   var fromPoint = boardPoint(cardEl(attacker.uid));
   if(target === "gloria"){
@@ -1683,8 +1778,8 @@ function resolveAttack(attacker, target, bonus){
    voando por cima deles): quem golpeia avança na direção da Glória e o
    damageGloria cuida da tremida do tabuleiro, do som crítico e do
    número flutuando — igual a um ataque direto sem defensores. */
-function hitGloriaWithAbility(striker, amount){
-  var foe = other(sideOf(striker));
+function hitGloriaWithAbility(striker, amount, targetSide){
+  var foe = targetSide || other(sideOf(striker));
   var fromPoint = boardPoint(cardEl(striker.uid));
   var gloriaPoint = boardPoint(document.getElementById("gloria-" + foe));
   damageGloria(foe, amount);
@@ -1694,21 +1789,26 @@ function hitGloriaWithAbility(striker, amount){
    de quem controla a carta, enquanto ela estiver em campo e ativada. */
 function continuousTicks(side){
   if(!G || G.over) return;
-  var foe = other(side);
+  var foes = foesOf(side);
   fieldChars(side).slice().forEach(function(c){
     if(!c.tickOn || c.hp <= 0 || c.destroyed) return;
     var ab = defOf(c).ability;
-    if(ab.kind === "tickDamageAll" && fieldChars(foe).length){
-      logMsg("<b>" + esc(defOf(c).name) + "</b> devora o tempo: " + ab.amount +
-        " de dano direto na vida de todos os inimigos, ignorando a DEF.");
-      fieldChars(foe).slice().forEach(function(t){
-        dealDamage(t, ab.amount, {source: c, kind: "dot"});
+    if(ab.kind === "tickDamageAll"){
+      /* Cronos: todos os inimigos dos DOIS oponentes; oponente sem
+         defensor em campo leva o dano direto na Glória dele */
+      foes.forEach(function(foe){
+        if(fieldChars(foe).length){
+          logMsg("<b>" + esc(defOf(c).name) + "</b> devora o tempo: " + ab.amount +
+            " de dano direto na vida de todos os inimigos de " + whoLower(foe) + ", ignorando a DEF.");
+          fieldChars(foe).slice().forEach(function(t){
+            dealDamage(t, ab.amount, {source: c, kind: "dot"});
+          });
+        } else if(G.mode === "duel" || G.mode === "ffa"){
+          logMsg("<b>" + esc(defOf(c).name) + "</b> devora o tempo: sem defensor em campo, " +
+            "<b>" + ab.amount + " de dano direto na Glória</b> de " + whoLower(foe) + ".");
+          hitGloriaWithAbility(c, ab.amount, foe);
+        }
       });
-    } else if(ab.kind === "tickDamageAll" && G.mode === "duel"){
-      /* sem defensor em campo, o Devorar o Tempo morde a Glória */
-      logMsg("<b>" + esc(defOf(c).name) + "</b> devora o tempo: sem defensor em campo, " +
-        "<b>" + ab.amount + " de dano direto na Glória</b>.");
-      hitGloriaWithAbility(c, ab.amount);
     } else if(ab.kind === "tickHeal"){
       var hurt = fieldChars(side).filter(function(t){ return t.hp > 0 && t.hp < effMaxHp(t); });
       if(hurt.length){

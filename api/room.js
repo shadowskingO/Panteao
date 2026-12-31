@@ -102,30 +102,42 @@ async function saveRoom(room){
 function isActive(room){
   return room && (Date.now() - room.updatedAt) < ROOM_TTL_MS;
 }
+const SEATS = ["player", "enemy", "third"];
+function seatsOf(room){ return room.mode === "ffa" ? SEATS : SEATS.slice(0, 2); }
 function sideOfToken(room, token){
   if (!token) return null;
   const h = hashToken(token);
-  if (room.tokenHashes.player === h) return "player";
-  if (room.tokenHashes.enemy === h) return "enemy";
+  for (const seat of seatsOf(room))
+    if (room.tokenHashes[seat] && room.tokenHashes[seat] === h) return seat;
   return null;
 }
 function publicView(room, side){
   const view = room.state ? (engine.restore(room.state), engine.sanitize(side, room)) : null;
-  const foe = side === "player" ? "enemy" : "player";
+  const seats = seatsOf(room);
+  const foes = seats.filter(s => s !== side);
+  const joined = seats.filter(s => room.tokenHashes[s]).length;
   return {
     ok: true,
     srv: INSTANCE_ID,
     code: room.code,
+    mode: room.mode || "duel",
+    playersJoined: joined,
+    playersTotal: seats.length,
     version: room.version,
     status: room.status, /* waiting | playing | over */
     youAre: side === "player" ? "host" : "guest",
+    yourSeat: side,
+    eliminated: !!(view && view.player && view.player.eliminated),
     yourTurn: room.status === "playing" && view.turn === "player",
     winner: room.winner ? (room.winner === side ? "you" : "friend") : null,
+    winnerSeat: room.winner || null,
     rematch: {
       you: !!room.rematch[side],
-      friend: !!room.rematch[foe]
+      friend: foes.some(s => room.rematch[s]),
+      count: seats.filter(s => room.rematch[s]).length
     },
-    friendSeenAgoMs: room.lastSeen[foe] ? Date.now() - room.lastSeen[foe] : null,
+    friendSeenAgoMs: foes.some(s => room.lastSeen[s])
+      ? Date.now() - Math.max(...foes.map(s => room.lastSeen[s] || 0)) : null,
     freeAttack: room.freeAttack && room.freeAttack.side === side
       ? { attackerUid: room.freeAttack.attackerUid, bonus: room.freeAttack.bonus || 0 }
       : null,
@@ -144,6 +156,7 @@ module.exports = async function handler(req, res){
     const op = body.op || (req.query && req.query.op);
 
     if (op === "create") {
+      const mode = body.mode === "ffa" ? "ffa" : "duel";
       /* sorteia nome de deus; se a sala estiver ativa, tenta outro / número */
       /* Escolhe entre os deuses livres na memória, sem leitura de
          armazenamento por tentativa. O desenho antigo sorteava e lia
@@ -160,17 +173,18 @@ module.exports = async function handler(req, res){
         const token = newToken();
         room = {
           code,
+          mode,
           createdAt: Date.now(),
           updatedAt: Date.now(),
           version: 1,
           status: "waiting",
-          tokenHashes: { player: hashToken(token), enemy: null },
+          tokenHashes: { player: hashToken(token), enemy: null, third: null },
           state: null,
-          swappedBy: { player: false, enemy: false },
+          swappedBy: { player: false, enemy: false, third: false },
           freeAttack: null,
           flock: null,
-          rematch: { player: false, enemy: false },
-          lastSeen: { player: Date.now(), enemy: null },
+          rematch: { player: false, enemy: false, third: false },
+          lastSeen: { player: Date.now(), enemy: null, third: null },
           winner: null
         };
         await saveRoom(room);
@@ -187,17 +201,21 @@ module.exports = async function handler(req, res){
     }
 
     if (op === "join") {
-      if (room.tokenHashes.enemy) {
-        return res.status(409).json({ ok: false, error: "A sala " + code + " já tem dois jogadores." });
+      const seats = seatsOf(room);
+      const seat = seats.find(s => !room.tokenHashes[s]);
+      if (!seat) {
+        return res.status(409).json({ ok: false, error: "A sala " + code + " já está cheia (" + seats.length + " jogadores)." });
       }
       const token = newToken();
-      room.tokenHashes.enemy = hashToken(token);
-      room.state = engine.createDuel();
-      room.status = "playing";
+      room.tokenHashes[seat] = hashToken(token);
+      room.lastSeen[seat] = Date.now();
+      if (seats.every(s => room.tokenHashes[s])) {
+        room.state = room.mode === "ffa" ? engine.createFfa() : engine.createDuel();
+        room.status = "playing";
+      }
       room.version++;
-      room.lastSeen.enemy = Date.now();
       await saveRoom(room);
-      return res.status(200).json({ ...publicView(room, "enemy"), token });
+      return res.status(200).json({ ...publicView(room, seat), token });
     }
 
     const side = sideOfToken(room, body.token);
@@ -217,7 +235,7 @@ module.exports = async function handler(req, res){
     }
 
     if (op === "action") {
-      if (room.status === "waiting") return res.status(409).json({ ok: false, error: "Aguardando o amigo entrar na sala." });
+      if (room.status === "waiting") return res.status(409).json({ ok: false, error: "Aguardando os outros jogadores entrarem na sala." });
       if (typeof body.version === "number" && body.version !== room.version) {
         return res.status(409).json({ ...publicView(room, side), ok: false, error: "A partida mudou. Atualizando…" });
       }
@@ -239,24 +257,27 @@ module.exports = async function handler(req, res){
     if (op === "rematch") {
       if (room.status !== "over") return res.status(409).json({ ok: false, error: "A partida ainda não acabou." });
       room.rematch[side] = true;
-      if (room.rematch.player && room.rematch.enemy) {
-        /* revanche: quem jogava em segundo começa desta vez */
-        const swap = room.tokenHashes.player;
-        room.tokenHashes.player = room.tokenHashes.enemy;
-        room.tokenHashes.enemy = swap;
-        const seenSwap = room.lastSeen.player;
-        room.lastSeen.player = room.lastSeen.enemy;
-        room.lastSeen.enemy = seenSwap;
-        room.state = engine.createDuel();
+      const seats = seatsOf(room);
+      if (seats.every(s => room.rematch[s])) {
+        /* revanche: rotaciona os assentos, quem jogava em segundo
+           (ou o próximo) começa desta vez */
+        const oldTokens = { ...room.tokenHashes };
+        const oldSeen = { ...room.lastSeen };
+        seats.forEach((seat, i) => {
+          const from = seats[(i + 1) % seats.length];
+          room.tokenHashes[seat] = oldTokens[from];
+          room.lastSeen[seat] = oldSeen[from];
+        });
+        room.state = room.mode === "ffa" ? engine.createFfa() : engine.createDuel();
         room.status = "playing";
         room.winner = null;
-        room.rematch = { player: false, enemy: false };
-        room.swappedBy = { player: false, enemy: false };
+        room.rematch = { player: false, enemy: false, third: false };
+        room.swappedBy = { player: false, enemy: false, third: false };
         room.freeAttack = null;
         room.flock = null;
         room.version++;
         await saveRoom(room);
-        const newSide = side === "player" ? "enemy" : "player";
+        const newSide = seats[(seats.indexOf(side) + seats.length - 1) % seats.length];
         return res.status(200).json(publicView(room, newSide));
       }
       room.version++;
