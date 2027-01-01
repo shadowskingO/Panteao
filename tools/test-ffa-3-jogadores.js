@@ -60,7 +60,8 @@ const CHARS = null; // defs vêm do motor via campo/mão; usamos type/cost do se
     assert.strictEqual(sess.game.mode, "ffa");
     assert.strictEqual(sess.game.sideNames.player, nome, "cada um se vê embaixo com seu nome");
     assert.strictEqual(sess.game.player.hand.length, 5);
-    assert.strictEqual(sess.game.player.deck.length, 43, "baralho de 48 - mão 5");
+    assert.strictEqual(sess.game.player.deck.length, 45, "baralho de 50 - mão 5");
+
     assert.strictEqual(sess.game.enemy.hand.length, 5);
     assert.strictEqual(sess.game.third.hand.length, 5);
     /* mão oculta: cartas dos outros são dummy */

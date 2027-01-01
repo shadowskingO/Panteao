@@ -1004,8 +1004,9 @@ function commandDeckCards(campaign){
   return cards;
 }
 function scenarioCards(n, copies, chosen){
-  /* Duelo: 4 cenários sorteados em 1 cópia cada, o MESMO conjunto nos
-     dois baralhos (chosen), para nenhum lado ter vantagem de cenário.
+  /* Duelo e modo 3: os 6 cenários em 1 cópia cada em TODO baralho
+     (chosen = SCENARIOS), sem sorteio de subconjunto — pedido do
+     Mateus em 31/12/2026, que sentiu falta da Floresta Sagrada.
      Campanha: 3 cenários em 2 cópias, como antes. */
   copies = copies || 1;
   var cards = [];
@@ -1015,7 +1016,7 @@ function scenarioCards(n, copies, chosen){
   return cards;
 }
 function buildDuelDecks(){
-  /* Baralho de 54: 18 personagens + 32 comandos + 4 cenários.
+  /* Baralho de 56: 18 personagens + 32 comandos + 6 cenários.
      TODOS os 36 personagens entram em toda partida de duelo,
      divididos 18 para cada lado — ninguém descansa. Os 4 titãs são
      pareados entre si (2 para cada lado) e os outros 32 são
@@ -1027,8 +1028,8 @@ function buildDuelDecks(){
      titã: são 9 no total, ideal 4 de um lado e 5 do outro; os
      caros de custo 7+ sem titã são 4, ideal 2 e 2). Comandos
      espelhados (mesma composição dos dois lados, incluindo 2
-     Ressurreições e 2 Dissipar o Campo) e o mesmo conjunto de 4
-     cenários. O baralho é montado em 5 pacotes de 10 cartas com
+     Ressurreições e 2 Dissipar o Campo) e os 6 cenários em todo
+     baralho. O baralho é montado em 5 pacotes de 10 cartas com
      personagens/ações/cenário distribuídos em cada pacote, para
      nenhum lado passar a partida sem personagem na mão nem só com
      personagem e nenhuma ação. */
@@ -1063,19 +1064,19 @@ function buildDuelDecks(){
     if(score < bestScore){ bestScore = score; best = [left, right]; }
   }
   var pChars = best[0], eChars = best[1];
-  var scenSet = shuffle(SCENARIOS.slice()).slice(0, 4);
   function deck(chars){
     var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
     var cmdCards = shuffle(commandDeckCards());
-    var scenCards = shuffle(scenarioCards(4, 1, scenSet));
-    /* 5 pacotes (11/11/11/11/10 = 54): personagens 4/3/4/3/4, cenário 1 em
-       quatro dos pacotes (1/1/1/1/0), comandos completando cada
+    var scenCards = shuffle(scenarioCards(6, 1, SCENARIOS));
+    /* 5 pacotes (12/11/11/11/11 = 56): personagens 4/3/4/3/4, cenários
+       2/2/1/1/0 (os 6 no baralho, nenhum no pacote do topo para a mão
+       inicial não nascer só de cenário), comandos completando cada
        pacote. O último pacote do array é o topo do baralho
        (a compra tira do fim), então a mão inicial também nasce
        misturada. */
     var charCounts = [4, 3, 4, 3, 4];
-    var scenCounts = [1, 1, 1, 1, 0];
-    var packetSizes = [11, 11, 11, 11, 10];
+    var scenCounts = [2, 2, 1, 1, 0];
+    var packetSizes = [12, 11, 11, 11, 11];
     var packets = [];
     for(var p = 0; p < 5; p++){
       var packet = charCards.splice(0, charCounts[p])
@@ -1143,16 +1144,16 @@ function buildFfaDecks(){
     var score = spread(powers) + 4 * spread(costs) + 30 * Math.max(0, spread(cheaps) - 1);
     if(score < bestScore){ bestScore = score; best = groups; }
   }
-  var scenSet = shuffle(SCENARIOS.slice()).slice(0, 4);
   function deck(chars){
     var charCards = shuffle(chars.map(function(c){ return makeCard(c.id); }));
     var cmdCards = shuffle(commandDeckCards());
-    var scenCards = shuffle(scenarioCards(4, 1, scenSet));
-    /* 48 cartas: 12 personagens + 32 comandos + 4 cenários, em pacotes
-       misturados igual ao duelo (mão inicial nasce jogável) */
+    var scenCards = shuffle(scenarioCards(6, 1, SCENARIOS));
+    /* 50 cartas: 12 personagens + 32 comandos + 6 cenários (todos, sem
+       sorteio), em pacotes misturados igual ao duelo (mão inicial
+       nasce jogável, sem cenário no pacote do topo) */
     var charCounts = [3, 2, 3, 2, 2];
-    var scenCounts = [1, 1, 1, 1, 0];
-    var packetSizes = [10, 10, 10, 9, 9];
+    var scenCounts = [2, 2, 1, 1, 0];
+    var packetSizes = [11, 10, 10, 10, 9];
     var packets = [];
     for(var p = 0; p < 5; p++){
       var packet = charCards.splice(0, charCounts[p])

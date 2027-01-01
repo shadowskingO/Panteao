@@ -68,7 +68,11 @@ for(let i = 0; i < N; i++){
   const seen = new Set();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 54, "baralho com 54 cartas");
+    ok(deck.length === 56, "baralho com 56 cartas");
+    const scens = deck.filter(c => T.defOf(c).type === "cenario");
+    ok(scens.length === 6 && new Set(scens.map(c => c.defId)).size === 6 &&
+       scens.some(c => c.defId === "floresta"),
+       "os 6 cenários 1x cada, Floresta sempre presente");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     ok(chars.length === 18, "18 personagens por baralho");
     ok(new Set(chars.map(c => c.defId)).size === 18, "personagens sem repetição no baralho");

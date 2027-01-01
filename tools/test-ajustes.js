@@ -1,5 +1,5 @@
 /* Teste local da lista de ajustes: layout é conferido no CSS/DOM,
-   aqui vão as regras (contra-ataque único, baralho de 54 espelhado
+   aqui vão as regras (contra-ataque único, baralho de 56 espelhado
    com os 36 personagens divididos 18/18, Ressurreição, Hades dos
    dois lados, sacrifício) no motor real. */
 const fs = require("fs");
@@ -37,7 +37,7 @@ const parts = ["game1.js", "game2.js", "game3.js", path.join("lib", "server-part
   .map(f => fs.readFileSync(path.join(root, f), "utf8"));
 const expose = `
 module.exports.__test = {
-  buildDuelDecks, commandDeckCards, makeCard, defOf, resolveAttack,
+  buildDuelDecks, buildFfaDecks, commandDeckCards, makeCard, defOf, resolveAttack,
   resolveAbility, sacrificeSummon, reviveFromSubmundo, ownSubmundoChars,
   newSide, ensurePlayableHand, drawCards, COMMANDS, ALL_DEFS,
   clearScenario, applyScenario, audioStartGame, audioSetScenario, audioStopGame, SOUND,
@@ -62,17 +62,17 @@ function sameCounts(a, b){
   return JSON.stringify(ka) === JSON.stringify(kb) && ka.every(k => a[k] === b[k]);
 }
 
-/* 5) baralho de 54, ações espelhadas, 36 personagens divididos 18/18 */
+/* 5) baralho de 56, ações espelhadas, 36 personagens divididos 18/18 */
 for(let i = 0; i < 200; i++){
   const decks = T.buildDuelDecks();
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 54, "baralho com 54 cartas");
+    ok(deck.length === 56, "baralho com 56 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     const cmds = deck.filter(c => T.defOf(c).type === "comando");
     const scens = deck.filter(c => T.defOf(c).type === "cenario");
-    ok(chars.length === 18 && cmds.length === 32 && scens.length === 4,
-      "18 personagens + 32 comandos + 4 cenários");
+    ok(chars.length === 18 && cmds.length === 32 && scens.length === 6,
+      "18 personagens + 32 comandos + 6 cenários");
     ok(cmds.filter(c => c.defId === "ressurreicao").length === 2, "2 Ressurreições por baralho");
     ok(cmds.filter(c => c.defId === "dissipar").length === 2, "2 Dissipar o Campo por baralho");
     ok(cmds.filter(c => c.defId === "bencao").length === 2, "2 Bênção do Olimpo por baralho");
@@ -91,16 +91,19 @@ for(let i = 0; i < 200; i++){
        buckets[3] >= 1 && buckets[3] <= 3 &&
        buckets[0] + buckets[1] + buckets[2] + buckets[3] === 18,
       "curva 2 titãs/4-5 baratos/médios/1-3 caros: " + buckets);
-    /* 5 pacotes (11/11/11/11/10): personagens 4/3/4/3/4, cenário 1/1/1/1/0 */
+    /* 5 pacotes (12/11/11/11/11): personagens 4/3/4/3/4, cenários 2/2/1/1/0 */
     let off = 0;
     [4, 3, 4, 3, 4].forEach((want, pi) => {
-      const size = [11, 11, 11, 11, 10][pi];
+      const size = [12, 11, 11, 11, 11][pi];
       const packet = deck.slice(off, off + size); off += size;
       ok(packet.filter(c => T.defOf(c).type === "personagem").length === want,
         "pacote " + pi + " com " + want + " personagens");
-      ok(packet.filter(c => T.defOf(c).type === "cenario").length === (pi < 4 ? 1 : 0),
-        "cenário no pacote " + pi);
+      ok(packet.filter(c => T.defOf(c).type === "cenario").length === [2, 2, 1, 1, 0][pi],
+        "cenários no pacote " + pi);
     });
+    ok(new Set(scens.map(c => c.defId)).size === 6 &&
+       scens.some(c => c.defId === "floresta"),
+       "os 6 cenários 1x cada, Floresta Sagrada sempre presente");
   }
   const allChars = decks.player.concat(decks.enemy)
     .filter(c => T.defOf(c).type === "personagem").map(c => c.defId);
@@ -112,6 +115,21 @@ for(let i = 0; i < 200; i++){
   ok(sameCounts(counts(decks.player.filter(c => T.defOf(c).type === "cenario")),
                 counts(decks.enemy.filter(c => T.defOf(c).type === "cenario"))),
      "mesmo conjunto de cenários");
+}
+/* modo 3: baralhos de 50, os 6 cenários 1x cada, Floresta sempre */
+for(let i = 0; i < 200; i++){
+  const decks = T.buildFfaDecks();
+  for(const side of ["player", "enemy", "third"]){
+    const deck = decks[side];
+    ok(deck.length === 50, "baralho do modo 3 com 50 cartas");
+    const scens = deck.filter(c => T.defOf(c).type === "cenario");
+    ok(deck.filter(c => T.defOf(c).type === "personagem").length === 12 &&
+       deck.filter(c => T.defOf(c).type === "comando").length === 32 &&
+       scens.length === 6, "12 personagens + 32 comandos + 6 cenários (modo 3)");
+    ok(new Set(scens.map(c => c.defId)).size === 6 &&
+       scens.some(c => c.defId === "floresta"),
+       "os 6 cenários 1x cada no modo 3, Floresta sempre presente");
+  }
 }
 /* mão inicial jogável: 2+ personagens, 1 barato, 1 comando */
 for(let i = 0; i < 200; i++){

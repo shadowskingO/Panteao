@@ -1,5 +1,5 @@
 /* Teste da sincronização de 22/12/2026 (base -> Vercel/GitHub):
-   36 personagens divididos 18/18 em toda partida (baralhos de 54,
+   36 personagens divididos 18/18 em toda partida (baralhos de 56,
    2 titãs por lado), sacrificar e invocar exigindo a Fé da carta nova, sacrifício
    grátis sem substituir, habilidade de dano sem defensor na Glória
    (destruição direta sem alvo não vira dano), voo do Pégaso/Harpia
@@ -57,24 +57,24 @@ function sameCounts(a, b){
   return JSON.stringify(ka) === JSON.stringify(kb) && ka.every(k => a[k] === b[k]);
 }
 
-/* 1) todos os 36 em toda partida, 18/18, 2 titãs por lado, 54 cartas */
+/* 1) todos os 36 em toda partida, 18/18, 2 titãs por lado, 56 cartas */
 for(let i = 0; i < 500; i++){
   const decks = T.buildDuelDecks();
   const allChars = [];
   for(const side of ["player", "enemy"]){
     const deck = decks[side];
-    ok(deck.length === 54, "baralho com 54 cartas");
+    ok(deck.length === 56, "baralho com 56 cartas");
     const chars = deck.filter(c => T.defOf(c).type === "personagem");
     ok(chars.length === 18, "18 personagens por lado");
     ok(deck.filter(c => T.defOf(c).type === "comando").length === 32, "32 comandos");
-    ok(deck.filter(c => T.defOf(c).type === "cenario").length === 4, "4 cenários");
+    ok(deck.filter(c => T.defOf(c).type === "cenario").length === 6, "6 cenários");
     ok(chars.filter(c => T.defOf(c).tier === "Titã").length === 2, "2 titãs por lado");
     ok(new Set(chars.map(c => c.defId)).size === 18, "sem repetição no lado");
     allChars.push(...chars.map(c => c.defId));
-    /* 5 pacotes (11/11/11/11/10): personagens 4/3/4/3/4 */
+    /* 5 pacotes (12/11/11/11/11): personagens 4/3/4/3/4 */
     let off = 0;
     [4, 3, 4, 3, 4].forEach((want, p) => {
-      const size = [11, 11, 11, 11, 10][p];
+      const size = [12, 11, 11, 11, 11][p];
       const packet = deck.slice(off, off + size); off += size;
       ok(packet.filter(c => T.defOf(c).type === "personagem").length === want,
         "pacote " + p + " com " + want + " personagens");
