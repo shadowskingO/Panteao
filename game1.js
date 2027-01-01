@@ -239,7 +239,35 @@ var lastFxScenario = undefined;
 var chronicleSeen = 0;
 
 function $(sel){ return document.querySelector(sel); }
-function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+/* Perfil do jogador: nome definido uma vez na tela inicial, salvo no
+   aparelho (localStorage) e usado em qualquer sala/modo — online de
+   3, online 1vs1 e duelo contra a máquina. Sem nome, vale o padrão
+   (Jogador 1/2/3 ou Você/Amigo). O servidor sanitiza de novo ao
+   entrar na sala; aqui é só para exibir e pré-preencher. */
+function sanitizePlayerName(raw){
+  var name = String(raw || "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>&"'`]/g, "")
+    .replace(/\s+/g, " ").trim();
+  name = Array.from(name).slice(0, 16).join("").trim();
+  var lower = name.toLowerCase();
+  if(lower.indexOf("você") >= 0 || lower.indexOf("voce") >= 0 ||
+     lower.indexOf("o oponente") >= 0) return "";
+  return name;
+}
+function storedPlayerName(){
+  try { return sanitizePlayerName(localStorage.getItem("panteao-player-name") || ""); }
+  catch(e){ return ""; }
+}
+function savePlayerName(raw){
+  var name = sanitizePlayerName(raw);
+  try {
+    if(name) localStorage.setItem("panteao-player-name", name);
+    else localStorage.removeItem("panteao-player-name");
+  } catch(e){}
+  return name;
+}
 function shuffle(a){ for(var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; } return a; }
 function wait(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 function defOf(inst){ return ALL_DEFS[inst.defId]; }
@@ -348,12 +376,14 @@ function nextAliveSide(side){
   }
   return side;
 }
+/* Nome de exibição de um lado na crônica (HTML): nome do perfil já
+   escapado — nome de jogador é texto, nunca código. */
 function who(side){
-  if(G && G.mode === "ffa" && G.sideNames && G.sideNames[side]) return G.sideNames[side];
+  if(G && G.sideNames && G.sideNames[side]) return esc(G.sideNames[side]);
   return side === "player" ? "Você" : "O oponente";
 }
 function whoLower(side){
-  if(G && G.mode === "ffa" && G.sideNames && G.sideNames[side]) return G.sideNames[side];
+  if(G && G.sideNames && G.sideNames[side]) return esc(G.sideNames[side]);
   return side === "player" ? "você" : "o oponente";
 }
 function logMsg(html, cls){
@@ -824,7 +854,7 @@ function submundoHTML(){
         '<span class="sub-mini-name">' + esc(d.name) + '</span></button>';
     }).join("") + '</div>'
       : '<div class="submundo-empty">Nenhuma carta derrotada ainda.</div>';
-    return '<div class="submundo-pile"><div class="submundo-head">' + ICONS.moon + title +
+    return '<div class="submundo-pile"><div class="submundo-head">' + ICONS.moon + esc(title) +
       '<span class="submundo-count" title="' + cards.length + (cards.length === 1 ? " carta" : " cartas") + ' no Submundo">' + cards.length + '</span></div>' +
       '<p class="submundo-sub">' + (pickingHades
         ? "Hades pode trazer desta pilha também: toque numa carta para ela voltar ao seu campo, com a vida cheia."
@@ -840,8 +870,8 @@ function submundoHTML(){
   var rivalPiles = allSides().filter(function(sd){ return sd !== "player"; }).map(function(sd){
     var nm = (G.sideNames && G.sideNames[sd]) || "oponente";
     return pile(sd, G.mode === "ffa" ? "Submundo de " + nm : "Submundo rival",
-      G[sd].eliminated ? nm + " foi eliminado: as cartas dele saíram da partida."
-        : "Cartas de " + nm + " derrotadas em batalha.");
+      G[sd].eliminated ? esc(nm) + " foi eliminado: as cartas dele saíram da partida."
+        : "Cartas de " + esc(nm) + " derrotadas em batalha.");
   }).join("");
   var rivalPile = rivalPiles;
   /* Escolhendo monstro da Ressurreição, o seu Submundo vem primeiro —

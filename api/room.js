@@ -27,6 +27,64 @@ function hashToken(token){
 }
 function newToken(){ return crypto.randomBytes(18).toString("hex"); }
 
+/* Nome de perfil do jogador (definido uma vez no aparelho, usado em
+   qualquer sala). Sanitização autoritativa aqui: no máximo 16
+   caracteres, sem HTML/controle; nome vazio = padrão Jogador N.
+   "Você"/"o oponente" são reservados porque a crônica 1vs1 troca
+   esses termos conforme quem está lendo. */
+function sanitizeName(raw){
+  let name = String(raw || "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>&"'`]/g, "")
+    .replace(/\s+/g, " ").trim();
+  name = Array.from(name).slice(0, 16).join("").trim();
+  const lower = name.toLowerCase();
+  if (lower.includes("você") || lower.includes("voce") ||
+      lower.includes("o oponente")) return null;
+  return name || null;
+}
+const SEAT_DEFAULT = { player: "Jogador 1", enemy: "Jogador 2", third: "Jogador 3" };
+/* Nomes de exibição por assento: perfil ou padrão; duplicados na
+   mesma sala ganham sufixo (2), (3) sem passar de 16 caracteres. */
+function displayNames(room){
+  const seats = seatsOf(room);
+  const seen = new Map();
+  const out = {};
+  for (const seat of seats) {
+    if (!room.tokenHashes[seat]) { out[seat] = null; continue; }
+    const base = (room.names && room.names[seat]) || null;
+    if (!base) { out[seat] = null; continue; }
+    const key = base.toLowerCase();
+    const n = (seen.get(key) || 0) + 1;
+    seen.set(key, n);
+    if (n === 1) out[seat] = base;
+    else {
+      const suffix = " (" + n + ")";
+      out[seat] = Array.from(base).slice(0, 16 - suffix.length).join("").trim() + suffix;
+    }
+  }
+  return out;
+}
+function lobbyNames(room){
+  const disp = displayNames(room);
+  const out = {};
+  for (const seat of seatsOf(room))
+    out[seat] = room.tokenHashes[seat] ? (disp[seat] || SEAT_DEFAULT[seat]) : null;
+  return out;
+}
+/* Reaplica os nomes de exibição no estado da partida (renomear). */
+function applyNamesToState(room){
+  if (!room.state) return;
+  const disp = displayNames(room);
+  engine.restore(room.state);
+  const G = engine.getG();
+  if (!G.sideNames) G.sideNames = {};
+  for (const seat of seatsOf(room))
+    G.sideNames[seat] = room.mode === "ffa"
+      ? (disp[seat] || SEAT_DEFAULT[seat]) : disp[seat];
+  room.state = engine.serialize();
+}
+
 /* Memória da instância: sobrevive entre requisições enquanto a função
    estiver quente. Com tráfego baixo (dois amigos), os dois caem na
    mesma instância; se uma requisição cair em outra, o cliente repete
@@ -123,6 +181,10 @@ function publicView(room, side){
     mode: room.mode || "duel",
     playersJoined: joined,
     playersTotal: seats.length,
+    names: lobbyNames(room),
+    yourName: (room.names && room.names[side]) || null,
+    winnerName: room.winner
+      ? (displayNames(room)[room.winner] || SEAT_DEFAULT[room.winner]) : null,
     version: room.version,
     status: room.status, /* waiting | playing | over */
     youAre: side === "player" ? "host" : "guest",
@@ -179,6 +241,7 @@ module.exports = async function handler(req, res){
           version: 1,
           status: "waiting",
           tokenHashes: { player: hashToken(token), enemy: null, third: null },
+          names: { player: sanitizeName(body.name), enemy: null, third: null },
           state: null,
           swappedBy: { player: false, enemy: false, third: false },
           freeAttack: null,
@@ -208,9 +271,12 @@ module.exports = async function handler(req, res){
       }
       const token = newToken();
       room.tokenHashes[seat] = hashToken(token);
+      if (!room.names) room.names = { player: null, enemy: null, third: null };
+      room.names[seat] = sanitizeName(body.name);
       room.lastSeen[seat] = Date.now();
       if (seats.every(s => room.tokenHashes[s])) {
-        room.state = room.mode === "ffa" ? engine.createFfa() : engine.createDuel();
+        const disp = displayNames(room);
+        room.state = room.mode === "ffa" ? engine.createFfa(disp) : engine.createDuel(disp);
         room.status = "playing";
       }
       room.version++;
@@ -231,6 +297,15 @@ module.exports = async function handler(req, res){
         await waitForChange(code, waitMs);
         room.lastSeen[side] = Date.now();
       }
+      return res.status(200).json(publicView(room, side));
+    }
+
+    if (op === "rename") {
+      if (!room.names) room.names = { player: null, enemy: null, third: null };
+      room.names[side] = sanitizeName(body.name);
+      applyNamesToState(room);
+      room.version++;
+      await saveRoom(room);
       return res.status(200).json(publicView(room, side));
     }
 
@@ -263,12 +338,16 @@ module.exports = async function handler(req, res){
            (ou o próximo) começa desta vez */
         const oldTokens = { ...room.tokenHashes };
         const oldSeen = { ...room.lastSeen };
+        const oldNames = { ...(room.names || {}) };
         seats.forEach((seat, i) => {
           const from = seats[(i + 1) % seats.length];
           room.tokenHashes[seat] = oldTokens[from];
           room.lastSeen[seat] = oldSeen[from];
+          if (!room.names) room.names = {};
+          room.names[seat] = oldNames[from] || null;
         });
-        room.state = room.mode === "ffa" ? engine.createFfa() : engine.createDuel();
+        const disp = displayNames(room);
+        room.state = room.mode === "ffa" ? engine.createFfa(disp) : engine.createDuel(disp);
         room.status = "playing";
         room.winner = null;
         room.rematch = { player: false, enemy: false, third: false };

@@ -908,6 +908,16 @@ button.card{cursor:pointer}
   margin:0 auto 10px; padding:8px 12px; border:1px solid var(--line); border-radius:12px;
   background:var(--panel); color:var(--ink); font-weight:700}
 #online-bar span{flex:1}
+/* perfil do jogador: nome definido uma vez, usado em qualquer sala */
+.profile-card{margin-top:18px; padding:16px 18px; border:1px solid var(--line);
+  border-radius:16px; background:var(--panel)}
+.profile-card h2{margin:0 0 4px; font-size:1.15rem}
+.profile-card p{margin:0; color:var(--muted); line-height:1.5}
+.profile-row{display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center}
+.profile-row input{flex:1; min-width:160px; padding:12px 14px; border-radius:12px;
+  border:1px solid var(--line); background:var(--panel2); color:var(--ink);
+  font-size:1.05rem; font-weight:700}
+.profile-msg{margin-top:8px; color:var(--muted); font-size:.92rem; min-height:1.2em}
 
 /* ---------- Tabuleiro compacto no celular ----------
    Mesma cara (azul escuro/dourado, padrão das cartas), mas cabendo numa
@@ -1068,6 +1078,16 @@ button.card{cursor:pointer}
     </div>
     <div class="keyline" aria-hidden="true"></div>
 
+    <div class="profile-card">
+      <h2>👤 Seu perfil</h2>
+      <p>Adiciona o nome que você quer usar nas salas — ele fica salvo neste aparelho e aparece para todo mundo no online de 3, no 1 vs 1 e no duelo contra a máquina. Sem nome, você entra como Jogador 1, 2 ou 3.</p>
+      <div class="profile-row">
+        <input id="player-name" type="text" maxlength="16" placeholder="Seu nome de jogador (ex.: Shadow)" autocomplete="off" enterkeyhint="done" aria-label="Seu nome de jogador">
+        <button class="btn" data-action="save-profile-name">Salvar nome</button>
+      </div>
+      <p class="profile-msg" id="profile-msg"></p>
+    </div>
+
     <div class="mode-grid">
       <article class="mode-card">
         <img src="assets/olimpo.webp" alt="Deuses gregos reunidos no Olimpo">
@@ -1165,6 +1185,10 @@ button.card{cursor:pointer}
         <button class="btn" id="online-join-btn" data-action="online-join-lobby">Entrar na sala</button>
       </div>
       <input class="online-invite" id="online-invite" type="text" readonly aria-label="Link de convite">
+      <div class="profile-row">
+        <input id="player-name-lobby" type="text" maxlength="16" placeholder="Seu nome nesta sala" autocomplete="off" enterkeyhint="done" aria-label="Seu nome nesta sala">
+        <button class="btn secondary" data-action="online-rename">Mudar meu nome</button>
+      </div>
       <div class="online-actions">
         <button class="btn" id="online-share-btn" data-action="online-copy">Compartilhar convite</button>
         <button class="btn secondary" data-action="online-cancel">Voltar ao menu</button>
@@ -1324,9 +1348,9 @@ button.card{cursor:pointer}
   </div>
 </div>
 
-<script src="game1.js?v=20261231a"></script>
-<script src="game2.js?v=20261231a"></script>
-<script src="game3.js?v=20261231a"></script>
-<script src="online.js?v=20261231a"></script>
+<script src="game1.js?v=20261231b"></script>
+<script src="game2.js?v=20261231b"></script>
+<script src="game3.js?v=20261231b"></script>
+<script src="online.js?v=20261231b"></script>
 </body>
 </html>

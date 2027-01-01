@@ -8,8 +8,44 @@ var ONLINE = {
   active: false, code: null, token: null, version: 0, status: null, mode: "duel",
   playersJoined: 1, playersTotal: 2,
   pollTimer: null, sending: false, lastLogSeq: 0, overShown: false,
-  lastData: null
+  lastData: null, names: null, yourName: null, winnerName: null
 };
+/* Perfil: nome salvo no aparelho, usado em qualquer sala/modo. */
+function profileName(){
+  var input = document.getElementById("player-name");
+  var raw = input ? input.value : storedPlayerName();
+  return savePlayerName(raw);
+}
+function profileRefresh(msg){
+  var name = storedPlayerName();
+  ["player-name", "player-name-lobby"].forEach(function(id){
+    var el = document.getElementById(id);
+    if(el && document.activeElement !== el) el.value = name;
+  });
+  var box = document.getElementById("profile-msg");
+  if(box) box.innerHTML = msg || (name
+    ? "Você joga como <b>" + esc(name) + "</b> em qualquer sala. Dá pra mudar quando quiser."
+    : "Sem nome salvo: nas salas você aparece como Jogador 1, 2 ou 3.");
+}
+async function onlineRename(){
+  var input = document.getElementById("player-name-lobby");
+  var name = savePlayerName(input ? input.value : "");
+  profileRefresh();
+  if(!ONLINE.active || !ONLINE.code || !ONLINE.token){
+    onlineMsg(name ? "Nome salvo: <b>" + esc(name) + "</b>. Ele vale para as próximas salas."
+                   : "Nome apagado: você volta a ser Jogador 1, 2 ou 3 nas salas.");
+    return;
+  }
+  try {
+    var r = await onlineApi({op: "rename", code: ONLINE.code, token: ONLINE.token, name: name});
+    if(r.data.ok){
+      ONLINE.version = -1; /* reaplica mesmo se a versão coincidir */
+      onlineApply(r.data);
+      onlineMsg(name ? "Pronto: agora você é <b>" + esc(name) + "</b> nesta sala também."
+                     : "Nome apagado nesta sala: você voltou ao padrão.");
+    } else onlineMsg(esc(r.data.error || "Não deu para mudar o nome."), true);
+  } catch(e){ onlineMsg("Sem conexão por um instante. Tenta mudar o nome de novo.", true); }
+}
 function onlineGalleryOpen(){
   var el = document.getElementById("screen-collection");
   return !!(el && el.classList.contains("active"));
@@ -61,11 +97,16 @@ function onlineShowLobby(){
   invite.hidden = false;
   invite.value = ONLINE.code ? onlineInviteLink() : "";
   document.getElementById("online-share-btn").hidden = false;
+  var naSala = ONLINE.names
+    ? ["player", "enemy", "third"].filter(function(sd){ return ONLINE.names[sd]; })
+        .map(function(sd){ return esc(ONLINE.names[sd]); }).join(", ")
+    : "";
   onlineMsg(ONLINE.status === "waiting"
     ? (ONLINE.mode === "ffa"
-      ? "Sala de <b>3 jogadores</b> criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pros dois amigos. Já entraram <b>" + ONLINE.playersJoined + " de " + ONLINE.playersTotal + "</b> — quando o terceiro entrar, a partida começa sozinha."
-      : "Sala criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pro seu amigo. Aguardando ele entrar — quando entrar, a partida começa sozinha.")
+      ? "Sala de <b>3 jogadores</b>! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pros dois amigos. Já entraram <b>" + ONLINE.playersJoined + " de " + ONLINE.playersTotal + "</b>" + (naSala ? " (" + naSala + ")" : "") + " — quando o terceiro entrar, a partida começa sozinha."
+      : "Sala criada! Manda o código <b>" + ONLINE.code + "</b> ou o link de convite pro seu amigo. Aguardando ele entrar — quando entrar, a partida começa sozinha." + (naSala ? " Na sala: " + naSala + "." : ""))
     : "Conectando à sala <b>" + ONLINE.code + "</b>…");
+  profileRefresh();
 }
 function onlineShowInvite(code){
   /* tela de quem recebeu o convite: código preenchido, campo
@@ -83,7 +124,7 @@ async function onlineCreate(mode){
   ONLINE.mode = mode === "ffa" ? "ffa" : "duel";
   onlineMsg(ONLINE.mode === "ffa" ? "Criando sala de 3 jogadores…" : "Criando sala…");
   try {
-    var r = await onlineApi({op: "create", mode: ONLINE.mode});
+    var r = await onlineApi({op: "create", mode: ONLINE.mode, name: profileName()});
     if(!r.data.ok) throw new Error(r.data.error || "Não deu para criar a sala.");
     ONLINE.code = r.data.code; ONLINE.token = r.data.token;
     ONLINE.active = true; ONLINE.overShown = false;
@@ -105,6 +146,10 @@ async function onlineJoin(codeRaw){
       if(back.data.ok){
         ONLINE.active = true; ONLINE.overShown = false;
         onlineApply(back.data);
+        if(profileName() !== (back.data.yourName || ""))
+          await onlineApi({op: "rename", code: code, token: saved.token, name: profileName()})
+            .then(function(rr){ if(rr.data.ok){ ONLINE.version = -1; onlineApply(rr.data); } })
+            .catch(function(){});
         onlineStartPolling();
         return;
       }
@@ -114,7 +159,7 @@ async function onlineJoin(codeRaw){
        um pouquinho mais para dar erro, tudo bem). */
     var r = null;
     for(var attempt = 0; attempt < 5; attempt++){
-      r = await onlineApi({op: "join", code: code});
+      r = await onlineApi({op: "join", code: code, name: profileName()});
       if(r.data.ok || r.status !== 404) break;
       await new Promise(function(resolve){ setTimeout(resolve, 900); });
     }
@@ -137,6 +182,10 @@ async function onlineReconnect(){
     if(!r.data.ok) throw new Error(r.data.error || "Sala não encontrada.");
     ONLINE.active = true; ONLINE.overShown = false;
     onlineApply(r.data);
+    if(profileName() !== (r.data.yourName || ""))
+      await onlineApi({op: "rename", code: saved.code, token: saved.token, name: profileName()})
+        .then(function(rr){ if(rr.data.ok){ ONLINE.version = -1; onlineApply(rr.data); } })
+        .catch(function(){});
     onlineStartPolling();
   } catch(e){ onlineMsg(esc(e.message), true); }
 }
@@ -268,6 +317,9 @@ function onlineApply(data){
   ONLINE.version = data.version;
   ONLINE.status = data.status;
   if(data.mode) ONLINE.mode = data.mode;
+  if(data.names) ONLINE.names = data.names;
+  if(data.yourName !== undefined) ONLINE.yourName = data.yourName;
+  if(data.winnerName !== undefined) ONLINE.winnerName = data.winnerName;
   if(data.playersJoined) ONLINE.playersJoined = data.playersJoined;
   if(data.playersTotal) ONLINE.playersTotal = data.playersTotal;
   if(data.status === "waiting"){
@@ -295,14 +347,14 @@ function onlineApply(data){
   }
   if(G.over){
     G.hint = data.winner === "you" ? "Você venceu o duelo online!"
-      : G.mode === "ffa" ? "O duelo de 3 acabou — outro jogador sobrou."
-      : "Seu amigo venceu desta vez.";
+      : G.mode === "ffa" ? "O duelo de 3 acabou — <b>" + esc(data.winnerName || "outro jogador") + "</b> sobrou."
+      : "<b>" + esc((G.sideNames && G.sideNames.enemy) || "Seu amigo") + "</b> venceu desta vez.";
   } else if(G.player.eliminated){
     G.hint = "Você foi <b>eliminado</b> — agora é só assistir quem sobra. Dá pra sair pelo menu quando quiser.";
   } else if(G.turn !== "player"){
     G.hint = G.mode === "ffa"
       ? "Turno de <b>" + esc((G.sideNames && G.sideNames[G.turn]) || "outro jogador") + "</b>… a tela atualiza sozinha."
-      : "Turno do seu amigo… a tela atualiza sozinha quando ele jogar.";
+      : "Turno de <b>" + esc((G.sideNames && G.sideNames.enemy) || "seu amigo") + "</b>… a tela atualiza sozinha quando ele jogar.";
   } else if(G.pending && flockPending(G.pending)){
     G.hint = flockHint(G.pending);
   } else if(G.pending){
@@ -319,8 +371,8 @@ function onlineApply(data){
       (G.over ? "partida encerrada"
         : G.player.eliminated ? "você foi eliminado (espectador)"
         : G.turn === "player" ? "seu turno"
-        : G.mode === "ffa" ? "turno de " + esc((G.sideNames && G.sideNames[G.turn]) || "outro jogador")
-        : "turno do amigo") +
+        : "turno de " + esc((G.sideNames && G.sideNames[G.turn]) ||
+            (G.mode === "ffa" ? "outro jogador" : "seu amigo"))) +
       "</span>" +
       (G.over || G.player.eliminated ? "" : '<button class="btn secondary" data-action="online-resign">Desistir</button>');
   }
@@ -368,14 +420,15 @@ function onlineApply(data){
     if(data.winner === "you") sfxVictory(); else sfxDefeat();
     document.getElementById("end-title").textContent =
       data.winner === "you" ? "Vitória no Olimpo!"
-      : G.mode === "ffa" ? "Outro jogador sobrou…" : "Seu amigo venceu…";
+      : G.mode === "ffa" ? (data.winnerName || "Outro jogador") + " sobrou…"
+      : ((G.sideNames && G.sideNames.enemy) || "Seu amigo") + " venceu…";
     document.getElementById("end-text").textContent =
       (G.mode === "ffa"
         ? (data.winner === "you"
           ? "Você foi quem sobrou dos três na rodada " + G.round + "."
-          : "O duelo de 3 acabou na rodada " + G.round + " e outro jogador sobrou.")
+          : "O duelo de 3 acabou na rodada " + G.round + " e " + (data.winnerName || "outro jogador") + " sobrou.")
         : (data.winner === "you"
-          ? "Você zerou a Glória do seu amigo na rodada " + G.round + "."
+          ? "Você zerou a Glória de " + ((G.sideNames && G.sideNames.enemy) || "seu amigo") + " na rodada " + G.round + "."
           : "Sua Glória chegou a zero na rodada " + G.round + ".")) +
       (data.rematch && data.rematch.friend && !data.rematch.you
         ? (G.mode === "ffa" ? " Já pediram revanche (" + (data.rematch.count || 1) + " de 3)!"
@@ -432,6 +485,15 @@ document.addEventListener("click", function(ev){
   if(!el) return;
   var action = el.getAttribute("data-action");
 
+  if(action === "save-profile-name"){
+    ev.stopPropagation();
+    var savedName = profileName();
+    profileRefresh(savedName
+      ? "Nome salvo! Você joga como <b>" + esc(savedName) + "</b> em qualquer sala."
+      : "Nome apagado: nas salas você aparece como Jogador 1, 2 ou 3.");
+    return;
+  }
+  if(action === "online-rename"){ ev.stopPropagation(); onlineRename(); return; }
   if(action === "online-create"){ ev.stopPropagation(); onlineCreate("duel"); return; }
   if(action === "online-create-ffa"){ ev.stopPropagation(); onlineCreate("ffa"); return; }
   if(action === "online-join-ffa"){
@@ -977,6 +1039,18 @@ document.addEventListener("visibilitychange", function(){
 });
 (function onlineInit(){
   onlineRefreshMenu();
+  profileRefresh();
+  ["player-name", "player-name-lobby"].forEach(function(id){
+    var input = document.getElementById(id);
+    if(!input) return;
+    input.addEventListener("change", function(){
+      savePlayerName(input.value);
+      profileRefresh();
+    });
+    input.addEventListener("keydown", function(ev){
+      if(ev.key === "Enter"){ ev.preventDefault(); input.blur(); }
+    });
+  });
   var params = new URLSearchParams(location.search);
   var sala = onlineNormalizeCode(params.get("sala"));
   if(sala){

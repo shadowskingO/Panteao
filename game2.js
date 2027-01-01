@@ -1238,6 +1238,7 @@ function startDuel(){
   G = {
     mode:"duel", turn:"player", round:1, busy:false, over:false, swapped:false, enemyFirstTurn:true,
     player:newSide(decks.player), enemy:newSide(decks.enemy),
+    sideNames:{player:storedPlayerName() || null, enemy:null},
     enemyName:"Panteão Rival", enemySub:"Controlado pela máquina",
     scenario:null, selectedHand:null, pending:null, log:[], bossTurns:0, submundoPoints:0,
     hint:"Seu turno! Invoque um personagem barato para começar — ou um cenário, se já tiver quem combine com ele."
